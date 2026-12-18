@@ -96,6 +96,9 @@ export const C = {
   BURY_ROW: 3,
 
   // memory
+  // false for the curiosity-first slice: a plain 'we know' list replaces the memory panel, and
+  // people, capacity, pins, teaching and habit rites are hidden. The code stays for later eras.
+  FULL_MIND: false as boolean,
   CAP_PER_PERSON: 40,
   CAP_HUNGRY: 20,
   PANEL_COLS: 40,

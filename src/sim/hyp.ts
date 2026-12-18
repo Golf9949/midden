@@ -395,7 +395,7 @@ export function placeFire(s: State, it: Item | undefined, col: number): void {
 // ---------- rites
 
 export function habit(s: State, kind: 'dusk' | 'dawn', key: string, col: number): void {
-  if (inGrace(s)) return;
+  if (inGrace(s) || !C.FULL_MIND) return;
   const list = s.habits[kind];
   list.push(key);
   if (list.length > C.HABIT_REPEAT) list.shift();

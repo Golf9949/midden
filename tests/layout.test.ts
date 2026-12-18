@@ -42,3 +42,19 @@ describe('memory panel layout', () => {
     void join;
   });
 });
+
+describe('the we know list', () => {
+  it('verbs first, then entries; every letter folds into one marks chip; people are not shown', async () => {
+    const { knowList } = await import('../src/ui/view.ts');
+    const s = createGame(2);
+    for (const p of s.people) appear(s, p);
+    newItem(s, 'entry', 'eo', 'marks');
+    newItem(s, 'entry', 'black', 'black');
+    newItem(s, 'entry', 'lk', 'marks');
+    newItem(s, 'verb', 'make glue', 'verb:glue', { verb: 'glue', truth: true, canon: 'make glue' });
+    const chips = knowList(s);
+    expect(chips.map((c) => c.label)).toEqual(['make glue', 'cut bone', 'marks', 'black']);
+    expect(chips.find((c) => c.kind === 'marks')!.ids.length).toBe(2);
+    expect(chips.some((c) => /the one/.test(c.label))).toBe(false);
+  });
+});

@@ -4,7 +4,7 @@ import { bestVerb, capacity, qtyShown, used, visible } from '../sim/mind.ts';
 import { M, type Item, type State } from '../sim/types.ts';
 import { cutRows, idx, raining, RIVER_COL, smoke } from '../sim/world.ts';
 import { isNight } from '../sim/hyp.ts';
-import { QTY_NOUN } from '../text/era1.ts';
+import { LABEL, NOUN, QTY_NOUN } from '../text/era1.ts';
 
 export const GLYPH: Record<number, string> = {
   [M.SOIL]: '.', [M.OLD]: ':', [M.STONE]: 'o', [M.FLINT]: '^', [M.BARK]: '=', [M.BONE]: '¦', [M.ROT]: '%', [M.ASH]: ',',
@@ -118,6 +118,38 @@ export function layoutMemory(s: State, sel = -1): MemCell[] {
   return out;
 }
 
+export interface KnowChip {
+  key: string; // stable per chip
+  label: string;
+  kind: 'verb' | 'entry' | 'marks';
+  ids: number[]; // the items behind the chip; marks fold many into one
+}
+
+/**
+ * The simple 'we know' list: the band's verbs first, then what it has found, oldest first.
+ * Every collected letter folds into one 'marks' chip. People and rites are not shown in this slice.
+ * Pure: tests use it too.
+ */
+export function knowList(s: State): KnowChip[] {
+  const byId = (a: Item, b: Item) => a.id - b.id;
+  const out: KnowChip[] = [];
+  for (const it of s.items.filter((x) => x.kind === 'verb').sort(byId))
+    out.push({ key: `i${it.id}`, label: visible(it), kind: 'verb', ids: [it.id] });
+  const marks = s.items.filter((x) => x.kind === 'entry' && x.tag === 'marks').sort(byId);
+  let marksAt = -1;
+  for (const it of s.items.filter((x) => x.kind === 'entry').sort(byId)) {
+    if (it.tag === 'marks') {
+      if (marksAt < 0) {
+        marksAt = out.length;
+        out.push({ key: 'marks', label: NOUN.marks, kind: 'marks', ids: marks.map((m) => m.id) });
+      }
+      continue;
+    }
+    out.push({ key: `i${it.id}`, label: visible(it), kind: 'entry', ids: [it.id] });
+  }
+  return out.filter((c) => c.label.trim().length > 0);
+}
+
 export function memHidden(s: State): boolean {
   return !s.people.some((p) => p.appeared);
 }
@@ -171,6 +203,7 @@ export interface UiMarks {
   picks: { col: number; row: number }[];
   qtyPicks: string[];
   pointing?: boolean;
+  know?: KnowUi;
 }
 
 export function render(s: State, v: View, ui: UiMarks): MemCell[] {
@@ -274,6 +307,10 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
   }
   // quantities
   renderSupply(s, v.supply, ui);
+  if (!C.FULL_MIND) {
+    renderKnow(s, document.getElementById('know')!, ui);
+    return [];
+  }
   // memory
   const cells = layoutMemory(s, ui.sel);
   const hidden = memHidden(s);
@@ -287,9 +324,42 @@ export function supplyKeys(s: State): QtyKey[] {
   if (s.met.food) keys.push('food');
   if (s.met.bark) keys.push('bark');
   if (s.met.flint) keys.push('flint');
-  if (s.people.filter((p) => p.appeared).length >= 2) keys.push('band');
+  if (C.FULL_MIND && s.people.filter((p) => p.appeared).length >= 2) keys.push('band');
   if (bestVerb(s, 'count')) keys.push('nights');
   return keys;
+}
+
+export interface KnowUi {
+  sel: number;
+  beckon: number[]; // item ids that should breathe
+  fresh: number[]; // item ids just found
+  link: boolean; // link mode: everything here can be picked
+}
+
+function renderKnow(s: State, el: HTMLElement, ui: UiMarks): void {
+  const chips = knowList(s);
+  const k = ui.know;
+  const sig = JSON.stringify([chips.map((c) => [c.key, c.label, c.kind]), k?.sel ?? ui.sel, k?.beckon, k?.fresh, k?.link]);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.textContent = '';
+  if (!chips.length) {
+    const e = document.createElement('span');
+    e.className = 'none';
+    e.textContent = LABEL.nothing;
+    el.appendChild(e);
+    return;
+  }
+  for (const c of chips) {
+    const b = document.createElement('button');
+    b.className = `chip ${c.kind}`;
+    if (c.ids.includes(k?.sel ?? ui.sel)) b.className += ' on';
+    if (k?.beckon.some((id) => c.ids.includes(id))) b.className += ' beckon';
+    if (k?.fresh.some((id) => c.ids.includes(id))) b.className += ' fresh';
+    b.dataset.key = c.key;
+    b.textContent = c.label;
+    el.appendChild(b);
+  }
 }
 
 function renderSupply(s: State, el: HTMLElement, ui: UiMarks): void {
@@ -298,6 +368,12 @@ function renderSupply(s: State, el: HTMLElement, ui: UiMarks): void {
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   el.textContent = '';
+  if (!C.FULL_MIND) {
+    const l = document.createElement('span');
+    l.className = 'label';
+    l.textContent = LABEL.have;
+    el.appendChild(l);
+  }
   for (const k of keys) {
     const q = document.createElement('span');
     q.className = 'q' + (ui.qtyPicks.includes(k) ? ' pick' : '');

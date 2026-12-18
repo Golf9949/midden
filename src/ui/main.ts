@@ -7,10 +7,10 @@ import { refName } from '../sim/hyp.ts';
 import { inGrace, visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
-import { ACT, LINES, NAME, NUDGE } from '../text/era1.ts';
+import { ACT, LABEL, LINES, NAME, NUDGE } from '../text/era1.ts';
 import { M } from '../sim/types.ts';
 import { load, save, storedStep, wipe } from './persist.ts';
-import { buildView, glyphOf, render, type MemCell, type UiMarks } from './view.ts';
+import { buildView, glyphOf, knowList, render, type MemCell, type UiMarks } from './view.ts';
 
 install();
 
@@ -27,6 +27,10 @@ let s: State = load() ?? createGame(seedParam ? Number(seedParam.slice(5)) >>> 0
 if (dev.has('deep')) deepFlag(s);
 const rows = dev.has('deep') ? C.DEPTH : C.ROWS_VISIBLE;
 const view = buildView(rows);
+const simple = !C.FULL_MIND;
+document.body.classList.toggle('simple', simple);
+document.getElementById('lab-ground')!.textContent = LABEL.ground;
+document.getElementById('lab-know')!.textContent = LABEL.know;
 
 // fit everything on one screen: the ground and the panel share what the fixed bands leave
 let openRows = 5;
@@ -36,11 +40,14 @@ function fit(): void {
   const fixed = 44 + 44 + 34 + 44 + 58 + 14; // sky, air, speech, quantities, actions, borders and padding
   const left = Math.max(200, h - fixed);
   const mh = Math.max(12, Math.min(17, Math.floor((left * 0.42) / C.PANEL_ROWS)));
-  const groundH = left - mh * C.PANEL_ROWS - 12;
-  const rh = Math.max(16, Math.min(30, Math.floor((groundH - (rows - openRows) * THIN) / openRows)));
+  // the simple screen: two labels, and room for about two rows of what the band knows
+  const kh = Math.max(56, Math.min(156, Math.floor(left * 0.26)));
+  const groundH = simple ? left - 36 - kh - 8 : left - mh * C.PANEL_ROWS - 12;
+  const rh = Math.max(16, Math.min(simple ? 40 : 30, Math.floor((groundH - (rows - openRows) * THIN) / openRows)));
   document.documentElement.style.setProperty('--thin', `${THIN}px`);
   document.documentElement.style.setProperty('--rh', `${rh}px`);
   document.documentElement.style.setProperty('--mh', `${mh}px`);
+  document.documentElement.style.setProperty('--kh', `${kh}px`);
 }
 fit();
 addEventListener('resize', fit);
@@ -189,6 +196,16 @@ function showCard(): void {
 let lastItems: typeof s.items = [];
 function draw(): void {
   effects();
+  if (simple) {
+    const now = performance.now();
+    ui.know = {
+      sel: ui.sel,
+      beckon: knowBeckon(),
+      fresh: [...fresh].filter(([, until]) => until > now).map(([id]) => id),
+      link: ui.mode === 'link',
+    };
+    knowEl.classList.toggle('link', ui.mode === 'link');
+  }
   cells = render(s, view, ui);
   const deepest = Math.max(4, ...view.ground.map((row, r) => (row.some((c) => c.textContent !== ' ') ? r + 2 : 0)), s.cut ? s.cut.depth + 2 : 0);
   const want = Math.min(rows, deepest);
@@ -199,7 +216,7 @@ function draw(): void {
   }
   document.body.classList.toggle('holding', ui.mode === 'pile');
   // while a verb is in hand, the people it could be taught to stand out
-  if (ui.mode === 'verb' && !inGrace(s)) cells.forEach((c, k) => c.cls.startsWith('person') && view.mem[k].classList.add('target'));
+  if (ui.mode === 'verb' && !inGrace(s) && !simple) cells.forEach((c, k) => c.cls.startsWith('person') && view.mem[k].classList.add('target'));
   const now = performance.now();
   cells.forEach((c, k) => {
     const until = fresh.get(c.id);
@@ -251,7 +268,9 @@ function drawActs(): void {
   const specs: [string, () => void, string][] = [];
   const t = s.test;
   if (s.hyp) {
-    specs.push([ACT.adopt, () => doAct({ a: 'adopt' }), ''], [ACT.test, () => doAct({ a: 'test' }), 'beckon'], [ACT.drop, () => doAct({ a: 'drop' }), '']);
+    // in this slice a belief is tried, not adopted on faith
+    if (!simple) specs.push([ACT.adopt, () => doAct({ a: 'adopt' }), '']);
+    specs.push([ACT.test, () => doAct({ a: 'test' }), 'beckon'], [ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'fence') {
     specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'arrange') {
@@ -281,11 +300,13 @@ function drawActs(): void {
     const linked = s.log.some((e) => e.k === 'link');
     if (strange || (!inGrace(s) && entries >= 2))
       specs.push([ACT.link, () => toggleLink(), ui.mode === 'link' ? 'on' : linked ? '' : 'beckon']);
-    for (const it of s.items) {
-      if (!usable(it)) continue;
-      specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
-    }
-    if (ui.mode === 'item') {
+    // in the simple screen, verbs live in the 'we know' list
+    if (!simple)
+      for (const it of s.items) {
+        if (!usable(it)) continue;
+        specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
+      }
+    if (ui.mode === 'item' && !simple) {
       const it = s.items.find((x) => x.id === ui.sel);
       if (it && it.kind !== 'person') {
         if (it.pinned && it.tag !== 'cutbone') specs.push([ACT.unpin, () => doAct({ a: 'unpin', id: it.id }), '']);
@@ -294,7 +315,7 @@ function drawActs(): void {
       }
     }
   }
-  if (t && t.phase !== 'run' && !s.hyp)
+  if (t && t.phase !== 'run' && !s.hyp && !simple)
     for (const it of s.items) {
       if (!usable(it) || it.verb === 'glue') continue;
       specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
@@ -617,6 +638,43 @@ function tapMem(k: number): void {
     ui.sel = id;
   }
 }
+
+// ---------- the 'we know' list
+
+const knowEl = document.getElementById('know')!;
+let marksTurn = 0;
+
+/** Chips that should breathe: none yet; the goal line decides later. */
+function knowBeckon(): number[] {
+  return [];
+}
+
+function tapKnow(key: string): void {
+  if (s.still > 0 || s.ended >= 0) return;
+  const chip = knowList(s).find((c) => c.key === key);
+  if (!chip) return;
+  // the marks fold into one chip; each tap looks at the next of them
+  const id = chip.kind === 'marks' ? chip.ids[marksTurn++ % chip.ids.length] : chip.ids[0];
+  const it = s.items.find((x) => x.id === id);
+  if (!it) return;
+  if (ui.mode === 'link') {
+    if (!ui.refs.some((r) => r.k === 'item' && r.id === id)) addRef({ k: 'item', id });
+  } else if (ui.mode === 'verb' && ui.sel === id) resetMode();
+  else {
+    doAct({ a: 'note', id });
+    resetMode();
+    if (usable(it)) {
+      ui.mode = 'verb';
+      ui.sel = id;
+    }
+  }
+  draw();
+}
+
+knowEl.addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (b?.dataset.key) tapKnow(b.dataset.key);
+});
 
 // ---------- pointer: tap, or hold for a loupe
 

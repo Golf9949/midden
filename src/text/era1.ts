@@ -201,6 +201,14 @@ export const ENTRY_NAME: Record<string, string> = {
   stink: 'stink',
 };
 
+// Small dim labels over the parts of the screen.
+export const LABEL = {
+  ground: 'the ground',
+  have: 'we have',
+  know: 'we know',
+  nothing: 'nothing yet',
+};
+
 export const ACT = {
   link: 'link',
   adopt: 'adopt',

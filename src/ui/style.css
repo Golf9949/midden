@@ -639,3 +639,90 @@ body.clay .c.ink {
     transition-duration: 1ms !important;
   }
 }
+
+/* the simple screen: small dim labels, and a plain list of what the band knows */
+.label {
+  font-size: 11px;
+  color: var(--dim);
+  letter-spacing: 0.03em;
+}
+.label.band {
+  height: 18px;
+  padding: 4px 10px 0;
+  flex: none;
+}
+#supply .label {
+  align-self: center;
+  flex: none;
+  padding-right: 4px;
+}
+#know {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  padding: 2px 8px 6px;
+  height: var(--kh, 104px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+#know .chip {
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  color: #cdb99d;
+  background: rgba(185, 166, 142, 0.08);
+  border: 1px solid #2e2620;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+#know .chip.verb {
+  color: #e2cda9;
+  font-weight: 700;
+  background: #1e1915;
+  border: 1px solid #4a3d31;
+  border-radius: 3px;
+}
+#know .chip.marks {
+  font-style: italic;
+  color: #b2a491;
+}
+#know .chip.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+#know .chip.beckon {
+  border-color: #7a6650;
+}
+#know.link .chip {
+  border-style: dashed;
+  border-color: #6a5844;
+}
+#know .chip.fresh {
+  animation: fresh 600ms ease-out;
+}
+#know .none {
+  align-self: center;
+  padding: 12px 4px;
+  font-size: 12px;
+  color: var(--faint);
+}
+body.simple #mem {
+  display: none;
+}
+body:not(.simple) #know,
+body:not(.simple) .label.band {
+  display: none;
+}
+/* the action row sits at the bottom, under the thumb; the list takes what is left */
+body.simple #app {
+  height: 100%;
+}
+body.simple #know {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: var(--kh, 104px);
+}
