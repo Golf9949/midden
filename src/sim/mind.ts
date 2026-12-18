@@ -17,11 +17,13 @@ export function nth(s: State): number {
   return s.nextId;
 }
 
+export const glyphs = (t: string): string[] => Array.from(t);
 export function visible(it: Item): string {
-  return it.spell.slice(0, Math.max(0, it.spell.length - it.lost));
+  const g = glyphs(it.spell);
+  return g.slice(0, Math.max(0, g.length - it.lost)).join('');
 }
 export function cost(it: Item): number {
-  return visible(it).length + 1 + (it.pinned && it.kind !== 'person' ? 1 : 0);
+  return glyphs(visible(it)).length + 1 + (it.pinned && it.kind !== 'person' ? 1 : 0);
 }
 export function capacity(s: State): number {
   let n = 0;
@@ -95,7 +97,7 @@ export function bestVerb(s: State, key: string): Item | null {
   return best;
 }
 export function strength(it: Item): number {
-  return visible(it).length - (it.canon ?? it.spell).length;
+  return glyphs(visible(it)).length - glyphs(it.canon ?? it.spell).length;
 }
 export function tallyReach(s: State): number {
   const v = bestVerb(s, 'count');
@@ -227,7 +229,7 @@ export function overflow(s: State): void {
 export function loseLetter(s: State, it: Item): void {
   it.lost++;
   s.fx.push({ t: s.t, k: 'lose', id: it.id });
-  if (visible(it).length === 0) sink(s, it);
+  if (glyphs(visible(it)).length === 0) sink(s, it);
 }
 
 export function nightfallFade(s: State, dayStart: number): void {

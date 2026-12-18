@@ -7,14 +7,29 @@ Each line: what the brief said or left open → what the build does → why.
 - **Wolves could never kill.** Eyes 5 columns away moving one column every 10 s need 50 s, and the night is 40 s. → Eyes move every 4 s, are drawn to exposed rot, and keep coming until dawn. A fire stops them within its reach (3, as in the brief). They take whoever stands in their column, and only after being visible for ≥ 30 s. Camp is safe while the hearth burns. People working out of the firelight at night are not.
 - **Tar could not form beside the hearth.** Heat falls by 1 per cell, so buried bark beside the fire sat at heat 1. → The hearth holds its own column at heat 3 down to row 2. Open air caps the surface at heat 1, so bark lying beside the fire doesn't burn, but bark buried beside it turns to tar.
 - **Tar turned into char before anyone judged a glue test.** → Tar forms one row down. Char needs two or more rows (less air). Burying twice by digging next to the hearth makes char out of your own spoil.
-- **The true-link table read like a recipe list** (critic round 1). → A belief is true when it pairs a strange state with one of its real causes in the rules (black: bark, fire, soil, ash; cold wood: bark, black, fire, soil, ash; green: rot, roots, ash, rain, river, soil). Every such pair leads to the same verb. Verb names are the same whether a verb works or not. Beliefs about nothing strange get plain names from a fixed pool.
+- **Truth is decided by the experiment, not a table.** When `wait` begins, the sim snapshots both patches. It records the strange cells already present and measures each cause: bark count, tar count, highest heat, soil heaped since fencing, seeded rot, and wet cells. A verb works only if all four hold:
+  - the linked partner is a real cause of the state (black: bark, fire, or soil/rot/bone/stone as cover; cold wood: the same plus black; green: rot/roots for seed, rain/river for wet);
+  - that cause measured higher in the test patch than in the control;
+  - the state newly formed in the test patch and not in the control;
+  - the player pointed at a newly formed cell.
+
+  If another of the state's causes also differed, that cause is added to the verb's name (`make glue by fire`). The verb is just as strong, but muddier knowledge costs more to remember, and the name gives nothing away about truth. False verbs come out the same way. Each cause measures its own named partner: stone, bone and rot are counted as themselves.
+- **The slice ends on a consequence.** It ends when a root grown from `sow by the rot` is dug up and eaten, not when the verb is earned: "food grows on purpose". This deliberately changes the brief's trigger. Without it, a no-understanding "kitchen sink" test ended the slice faster than careful play.
+- **Practices need evidence.** The pointed cell must have changed during the wait and differ from the control's matching cell. Otherwise the practice comes out false and only touches the ground.
+- **Strange cells you haven't taken link as `that`.** Link mode can't be used to detect them.
+- **Smoke rises above buried bark that is heating**, a visible tell of a hidden process.
+- **Newly formed states look fresh for half a day**, a tell for age. That makes "what formed during the test" visible.
+- **The world waits while an experiment is set up**, not only while it runs. Only the hands move.
+- **Eyes need rot that has lain on the surface for half a day.**
+- **Beliefs about nothing strange become practices.** Each is named for what it physically does (`bury bark`, `leave a root`, `pour water`, `sit the night`, `feed the fire`, `touch the ground`) and does exactly that at the tapped column. That way superstition can make or destroy a real state.
+- **A strange cell can be linked only once it has an entry.** The game never names a thing the player hasn't taken. The river column can be linked.
 - **The true links needed entries that can't exist.** Bark, fire and rot are familiar and never become entries. → `link` takes any two tappable things: entries, quantity words, a ground cell you have seen, the fire or the sky.
 - **`count by hands` and tallying the band were the same link.** → The first `keep the count` + `more than hands` link tallies the band. Linking them again once the tally is more than two hands earns `count by hands`.
 - **The first meal at 0:40 was neither dawn nor dusk.** → Meals happen 40 s into each day and at nightfall.
 - **Tap targets of 44 px vs 20 px cells.** → A quick tap acts on the cell under the finger. Press and hold shows a loupe (5×3 cells, magnified, cursor on the finger's cell); slide and release to act. The loupe magnifies every cell the same way, so it singles nothing out. Taking from the open cut accepts taps up to 0.8 columns either side of it. The sky and air bands are 44 px tall.
 
 ## Design choices
-- **Experiments are built by hand** (critic round 1: the arrange menu was the recipe card). After fencing, tap `roots` or `bark` in the quantity line to pick it up, then tap patch cells to lay it. Tap the river, then a cell, to pour water. Cut beside or inside a patch so its spoil covers it. The waste pile can go into a patch. A test runs 3 days in about 15 s, and fencing or arranging can be let go.
+- **Experiments are built by hand.** After fencing, the action row becomes a palette of materials, not outcomes: `=` bark, `"` roots (laid as scraps), `≈` water from the river, `.` heaped soil. Pick one, then tap patch cells. Cutting beside a patch also covers it. A test runs 3 days in about 15 s. You can `let go` while fencing, arranging or looking (letting go after the run counts as `same`). Heat and wet show inside the fences once the wait begins.
 - **Judging requires pointing.** To say `not same` you first tap the cell in the test patch that differs. A verb works only if the link is true, the effect formed in the test patch and not the control, and you pointed at it. Otherwise you get a verb that looks identical and does nothing. This removes the "always say not same" dominant strategy. The game still never prints a result.
 - **Cuts.** A tap cuts the column under the finger. Spoil is taken from the bottom of the cut, so what lies near the top stays where it is, and it is thrown onto both neighbours (pushing their columns down). Each dawn, bark falls on a few surface cells (the hearth needs fuel, and fresh bark keeps the tar path open).
 - **Observation.** Nothing is seen at the start, including the surface. A surface cell is seen while a band member stands within one column of it (by day) or within firelight (at night). The river column shows once the cells beside it have been seen. Surface heat ≥ 2 always shows as colour, which is the warm cell on the opening screen.
@@ -33,10 +48,26 @@ Each line: what the brief said or left open → what the build does → why.
 - **Adopted beliefs** become rites that do something physical, daily, at a place taken from the belief: bury a bark, leave a root (which can seed), pour water, sit out the night (exposed to eyes), or feed the fire at dusk. One line describes the act. So a superstition can make or destroy a real state by accident.
 - **Habit rites** form from 3 dusk waste destinations in a row, or from 3 days of first cuts in the same area.
 - **Teaching** never produces an obscene spelling. A short blocklist rejects bad mutations and corrupted recoveries; the first sighting was `keep the c*nt`.
-- **The director** may change only the wind and when today's rain falls. Its only input is time since something new entered memory or was first seen. After 40 s of nothing new it brings today's rain forward. After a longer quiet stretch with smell in the air, it turns the wind at dawn. It reads no hidden state. The wind otherwise holds for two days, so its link with smell can be learned.
+- **The director** may change only the wind and when today's rain falls, and never makes a second rain in a day. It reads no hidden state. Its only input is time since something new happened:
+  - After 40 s with nothing new, it brings today's rain forward (with a little jitter).
+  - After a long quiet stretch with smell in the air, it turns the wind at dawn.
+
+  Rain triggered by pitting was removed: it aimed at one discovery and taught a false rule.
 - **Smell and sprouting both use soil cover, not row depth.** Rot under fresh rot still smells and can still sprout. Two cells of soil above stop smell, and three stop sprouting.
 - **Feedback rewards only what the player did.** The tremor and brightening fire on taps that put something in memory, never on rites forming or the bone arriving. `fire, carried.` is said whether or not the verb works.
 - **Every ignored tap gets a bodily answer.** The cell dips, an out-of-reach column at night flashes dark, the sky ripples, a refused fence shakes the ground. The fire shrinks `*` → `+` → `·` over its last minute of fuel. Eyes are amber and blink as they step.
+- **The river gives back.** Waste thrown in the river washes up on the bank column at the next rain, where it can smell and sprout.
+- **Rot can be picked back up** from a cut into the hand and carried elsewhere. That is the only answer to a smell at camp.
+- **The first tar's cause is seen.** The surface a spoil heap lands on is observed just before it is covered, and the spoil drops in visibly.
+- **The ground opens as you dig.** Rows below the deepest seen row collapse to thin bands, and the open rows get taller.
+- **Strange states are drawn like everything else.** They dim with age the same way, and only their glyph shapes differ. A shared tint was tried and removed because it worked as a highlight. Held items have a dotted underline.
+- **Saves never go backwards.** Each save records its step count. A tab, or a page restored from the browser cache, that is behind the newest save takes it instead of overwriting it. A save that can't be read is kept aside and never overwritten.
+- **Salience comes only from acting on beliefs** (adopting or testing them). Reading a description is not using the item, so link-then-let-go can't keep things from fading.
+- **A tap right beside an open cut asks twice.** The first tap marks the column; a second tap there cuts. A near-miss can't destroy what you were reading.
+- **Tools stay in hand during tests.** Verbs other than `make glue` and waste disposal still work, because the world keeps running between tests.
+- **Hunger kills someone already seen** when there is anyone, never a stranger.
+- **The wind changes daily**, as the brief says.
+- **`count by hands`** needs a tallied quantity above one hand, not two, so it stays reachable after deaths.
 - **One memory row per person.** A role's 40 capacity cells are exactly one row of the 40-column panel. A person's name and what they hold sit in their row, and spoken things fill the room left in living rows. Hunger darkens half a row, and death darkens the whole row.
 - **Phase 0 (the scripted fake) was skipped.** The real opening was built directly, and the Phase 0 question (do people know what to do with no text?) still needs real people. Bot and critic passes stand in until then.
 - **Neutral metadata.** The git author is `midden`. Fonts are self-hosted. The page makes no third-party requests and sets a strict CSP. The repository sits under the owner's account because this environment can't create organisations.

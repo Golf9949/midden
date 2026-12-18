@@ -167,6 +167,13 @@ export function tick(s: State): void {
     testStep(s);
     return;
   }
+  if (s.test && (s.test.phase === 'fence' || s.test.phase === 'arrange')) {
+    // the world waits while the band sets up an experiment; only the hands move
+    for (const p of s.people) if (p.task && p.task.until > s.t) p.task.until--;
+    tasks(s);
+    observe(s);
+    return;
+  }
   s.t++;
   const ph = phase(s.t);
   if (ph === 0) dawn(s);
@@ -427,8 +434,20 @@ function take(s: State, col: number, row: number): void {
   const g = s.g;
   const m = g.mat[i];
   const n = s.t + col * 7 + row;
+  if (m === M.ROOT && g.waste[i] === 2 && s.ended < 0) {
+    // the first food grown on purpose
+    s.supply.food++;
+    g.mat[i] = M.SOIL;
+    g.waste[i] = 0;
+    s.ended = s.t;
+    s.fx.push({ t: s.t, k: 'end' });
+    log(s, 'end');
+    g.sMat[i] = g.mat[i];
+    return;
+  }
   if (m === M.ROOT) {
     s.supply.food++;
+    g.waste[i] = 0;
     s.met.food = true;
     s.rootHarvest[col] = s.t;
     g.mat[i] = M.SOIL;
@@ -456,9 +475,9 @@ function take(s: State, col: number, row: number): void {
       const it = addEntry(s, 'marks', letter, { cut: c.n });
       c.marks = it.id;
     }
-  } else if (m === M.TAR) addEntry(s, 'black');
-  else if (m === M.CHAR) addEntry(s, 'coldwood');
-  else if (m === M.SPROUT) addEntry(s, 'green');
+  } else if (m === M.TAR) addEntry(s, 'black', undefined, { col });
+  else if (m === M.CHAR) addEntry(s, 'coldwood', undefined, { col });
+  else if (m === M.SPROUT) addEntry(s, 'green', undefined, { col });
   else if (m === M.FALLEN) recover(s, col, row);
   else if (m === M.ROT && !s.pile) {
     s.pile = { rot: [g.seedy[i]], bone: 0, born: s.t, dusk: false };

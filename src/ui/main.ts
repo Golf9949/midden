@@ -97,6 +97,7 @@ function effects(): void {
     } else if (e.k === 'death') fall(Number(e.id), Number(e.col));
     else if (e.k === 'sink') fallItem(Number(e.id), C.HEARTH_COL);
     else if (e.k === 'spoil') for (const c of e.cols as number[]) dropIn(c);
+    else if (e.k === 'struck') for (const c of e.cols as number[]) for (const row of view.ground.slice(0, C.PATCH_ROWS)) row[c].animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 380 });
     else if (e.k === 'pickup') {
       resetMode();
       ui.mode = 'pile';
@@ -158,6 +159,8 @@ function dropLetters(letters: readonly (readonly [string, DOMRect])[], col: numb
 function endSlice(): void {
   if (ending) return;
   ending = true;
+  // only what is written gets pressed into the clay
+  document.querySelectorAll<HTMLElement>('#app .c').forEach((e) => e.classList.toggle('ink', !!e.textContent?.trim()));
   if (alt) {
     const parts = ['sky', 'air', 'ground', 'say', 'supply', 'mem', 'acts'].map((id) => document.getElementById(id)!);
     parts.forEach((el, k) => setTimeout(() => el.classList.add('clayed'), k * 300));
@@ -191,6 +194,8 @@ function draw(): void {
     fit();
   }
   document.body.classList.toggle('holding', ui.mode === 'pile');
+  // while a verb is in hand, the people it could be taught to stand out
+  if (ui.mode === 'verb') cells.forEach((c, k) => c.cls.startsWith('person') && view.mem[k].classList.add('target'));
   const now = performance.now();
   cells.forEach((c, k) => {
     const until = fresh.get(c.id);

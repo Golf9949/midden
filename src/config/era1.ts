@@ -47,6 +47,7 @@ export const C = {
   ROT_FRESH: 960, // ... for four days
   SPROUT_WET: 2,
   SPROUT_TIME: 240, // a day of wet, in total
+  SOW_GROW: 120, // a sown seed comes up as a root in half a day
   SPROUT_MAX_ROW: 7, // as deep as a hafted cut reaches
   SPROUT_MAX_COVER: 2, // soil cells above a seed; rot and bone above do not count
   SETTLE_EVERY: 240, // pit waste sinks one row a day
@@ -131,6 +132,7 @@ export const C = {
   EYES_MIN_DIST: 5,
   EYES_MIN_WARN: 60, // eyes must have been visible 30 s before they can take anyone
   EYES_MAX: 2,
+  EYES_ROT_AGE: 120, // rot must lie out half a day before it draws eyes
   DEATH_STILL: 4, // 2 s of stillness
 
   // recovery

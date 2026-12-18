@@ -107,6 +107,7 @@ export interface Item {
   writing?: number; // teaching: tick the copy finishes
   mutate?: number; // teaching: -1 drop, +1 double, 0 none
   cut?: number; // marks: which cut collected it
+  col?: number; // where it was taken from the ground
 }
 
 export interface Fragment {
@@ -152,6 +153,7 @@ export interface Test {
   clock: number; // the patches' own time while the world waits
   since?: number; // tick the fences went up
   pre?: number[]; // strange cells already in the patches when the wait began (cell * 64 + material)
+  snap?: number[]; // every patch cell's material when the wait began: test patch then control
   pt?: Record<string, number>; // causes measured in the test patch when the wait began
   pc?: Record<string, number>; // ... and in the control
 }

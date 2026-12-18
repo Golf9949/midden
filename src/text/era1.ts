@@ -77,7 +77,7 @@ export const DESC: Record<string, string[]> = {
     'cold wood. it is lighter than wood. it holds a little of the fire.',
     'wood that forgot to burn. it marks the hand grey.',
   ],
-  green: ['green, where the scraps went.', 'green. small. where the scraps were.', 'green. it leans toward the light.'],
+  green: ['green, where the scraps went.', 'green. soft. it was not there before.', 'green. it leans toward the light.'],
   cutbone: ['a bone with cuts. some old, some new.', 'a bone with cuts. the new ones are white.', 'a bone with cuts. someone kept adding them.'],
   night: ['night. it comes every time.', 'night. the same dark as before.', 'night. it comes back.'],
   rain: ['rain. it smells of stone.', 'rain. the ground drinks it.', 'rain. it goes down.'],
@@ -113,7 +113,7 @@ export const LINES = {
   ],
   adopt: ['it is decided.', 'it will be done.', 'decided. no one asks why.'],
   broken: ['let go. no one does it now.', 'it stops. the band waits to see.', 'no one does it now.'],
-  mutateUp: ['she taught it wrong. it holds longer wrong.', 'taught wrong. it holds longer wrong.', 'a sound too many. it holds longer.'],
+  mutateUp: ['taught wrong. it holds longer wrong.', 'a sound too many. it holds longer.', 'said twice in one place. it holds longer.'],
   mutateDown: ['a sound went missing in the teaching.', 'taught short. something fell out.', 'a sound is gone from it.'],
   arrive: ['others come down to the river. they do not know this ground.', 'others come. the ground is new to them.', 'others. they sit where the fire was.'],
   extinct: ['no one.', 'no one is left to keep anything.', 'the band is in the ground.'],
@@ -175,6 +175,7 @@ export const NOUN: Record<string, string> = {
   eyes: 'eyes',
   stink: 'stink',
   river: 'river',
+  that: 'that',
 };
 
 export const VERB_NAME: Record<string, string> = {

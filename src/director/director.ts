@@ -12,15 +12,6 @@ export function directorStep(s: State): void {
   if (s.t % 10 !== 0) return;
   const ph = s.t % C.DAY;
   const dayStart = s.t - ph;
-  // after the player pits rot, rain within the day, so what follows follows from their choice
-  let pitted: State['log'][number] | undefined;
-  for (let k = s.log.length - 1; k >= 0 && !pitted; k--) if (s.log[k].k === 'waste' && s.log[k].dest === 'pit' && !s.log[k].auto) pitted = s.log[k];
-  const todayRainAhead = s.rainAt >= s.t && s.rainAt < dayStart + C.DAY - C.RAIN_LEN;
-  if (pitted && s.t - pitted.t === 10 && todayRainAhead && s.rainAt - s.t > C.DAY / 2) {
-    s.rainAt = s.t + C.DIRECTOR_RAIN_LEAD + Math.floor(dnext(s) * (s.rainAt - s.t - C.DIRECTOR_RAIN_LEAD));
-    s.dirCount++;
-    return;
-  }
   const stale = s.t - s.lastNew > C.DIRECTOR_STALE;
   if (!stale) return;
   // rain: if today's has not fallen and is not about to, bring it forward

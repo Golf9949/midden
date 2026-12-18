@@ -215,18 +215,26 @@ export function stepMaterials(s: State, cols?: Set<number>, clock = s.t): void {
             if (g.hot[i] >= C.BARK_BURN) setCell(g, i, M.ASH, clock);
           } else if (g.hot[i] >= C.TAR_AT) {
             g.mat[i] = M.TAR;
+            g.born[i] = s.t;
           }
         }
       } else if (m === M.TAR) {
         if (hotEnough && !isOpen(s, c, r) && r >= C.CHAR_MIN_ROW) {
           g.hot[i]++;
-          if (g.hot[i] >= C.CHAR_AT) g.mat[i] = M.CHAR;
+          if (g.hot[i] >= C.CHAR_AT) {
+            g.mat[i] = M.CHAR;
+            g.born[i] = s.t;
+          }
         }
+      } else if (m === M.ROT && g.waste[i] === 2) {
+        // sown on purpose: it comes up as food
+        if (clock - g.born[i] >= C.SOW_GROW) g.mat[i] = M.ROOT;
       } else if ((m === M.ROT || m === M.ASH) && g.seedy[i]) {
         if (r <= C.SPROUT_MAX_ROW && soilAbove(g, c, r) <= C.SPROUT_MAX_COVER && g.wet[i] >= C.SPROUT_WET) {
           g.hot[i]++;
           if (g.hot[i] >= C.SPROUT_TIME) {
             g.mat[i] = M.SPROUT;
+            g.born[i] = s.t;
             g.waste[i] = 0;
           }
         }
@@ -254,7 +262,7 @@ export function settle(s: State): void {
   for (let c = 0; c < RIVER_COL; c++) {
     for (let r = C.SETTLE_FLOOR - 1; r >= 0; r--) {
       const a = idx(c, r), b = idx(c, r + 1);
-      if (g.waste[a] && !g.waste[b] && g.mat[b] !== M.FALLEN) {
+      if (g.waste[a] === 1 && !g.waste[b] && g.mat[b] !== M.FALLEN) {
         for (const k of PHYS) {
           const x = g[k][a];
           g[k][a] = g[k][b];
@@ -303,8 +311,26 @@ export function stepSmell(s: State): void {
   });
 }
 
+/** Columns where something buried is cooking: bark or tar under soil at heat >= 2. Smoke rises there. */
+export function smoke(s: State): number[] {
+  const out: number[] = [];
+  for (let c = 0; c < RIVER_COL; c++)
+    for (let r = 1; r <= C.PUSH_FLOOR; r++) {
+      const i = idx(c, r);
+      const m = s.g.mat[i];
+      if ((m === M.BARK || (m === M.TAR && r >= C.CHAR_MIN_ROW)) && s.g.heat[i] >= 2 && !isOpen(s, c, r)) {
+        out.push(c);
+        break;
+      }
+    }
+  return out;
+}
+
 export function surfaceRot(s: State): number[] {
   const out: number[] = [];
-  for (let c = 0; c < RIVER_COL; c++) if (s.g.mat[idx(c, 0)] === M.ROT) out.push(c);
+  for (let c = 0; c < RIVER_COL; c++) {
+    const i = idx(c, 0);
+    if (s.g.mat[i] === M.ROT && s.t - s.g.born[i] >= C.EYES_ROT_AGE) out.push(c);
+  }
   return out;
 }

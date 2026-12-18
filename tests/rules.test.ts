@@ -145,7 +145,15 @@ describe('the slice can end', () => {
     for (const c of [9, 10, 11]) for (let r = 0; r < C.PATCH_ROWS; r++) if (s.g.mat[idx(c, r)] === M.SPROUT) at = [c, r];
     expect(at).not.toBeNull();
     act(s, { a: 'judge', same: false, col: at![0], row: at![1] });
-    expect(s.ended).toBeGreaterThanOrEqual(0);
+    const sow = s.items.find((x) => x.verb === 'sow');
+    expect(sow?.truth).toBe(true);
+    expect(s.ended).toBe(-1); // the slice ends on food grown on purpose, not on the word
+    act(s, { a: 'use', id: sow!.id, col: 14 });
+    for (let k = 0; k < C.SOW_GROW + 30; k++) tick(s);
+    act(s, { a: 'cut', col: 14 });
+    for (let k = 0; k < 14; k++) tick(s);
+    for (let r = 0; r <= 3 && s.ended < 0; r++) act(s, { a: 'take', col: 14, row: r });
+    expect(s.ended).toBeGreaterThan(0);
   });
   it('extinction brings a new band to the same ground', () => {
     const s = createGame(9);

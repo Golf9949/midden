@@ -248,6 +248,15 @@ export function carefulBot(seed: number): Bot {
       if (isNight(s) && !ITEM(s, 'night')) return { a: 'sky', col: rnd(b, C.COLS) };
       const l = linkFor(s, p, false);
       if (l) return l;
+      // sow on purpose, then dig where it was sown
+      const sowV = s.items.find((it) => it.verb === 'sow' && it.truth && usable(it));
+      const sown = s.log.find((e) => e.k === 'sow');
+      if (sowV && !sown && s.supply.food > 1) return { a: 'use', id: sowV.id, col: 2 };
+      if (sown && s.t - sown.t > C.SOW_GROW + 4 && s.cut?.col !== Number(sown.col)) return { a: 'cut', col: Number(sown.col) };
+      if (sown && s.cut?.col === Number(sown.col)) {
+        const t2 = takeable(s, (m) => m === M.ROOT);
+        if (t2) return t2;
+      }
       // teach verbs so they outlive their holders
       for (const it of s.items) {
         if (it.kind !== 'verb' || !it.truth || it.writing !== undefined) continue;

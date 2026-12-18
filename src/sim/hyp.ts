@@ -32,7 +32,8 @@ export function refTag(s: State, r: Ref): string {
       const m = s.g.sMat[idx(r.col, r.row)];
       const tag = MAT_TAG[m] ?? '';
       // a strange thing can only be thought about once it has a word in memory
-      if (STRANGE_TAG.includes(tag) && !s.items.some((it) => it.tag === tag && it.kind === 'entry')) return '';
+      if (STRANGE_TAG.includes(tag) && !s.items.some((it) => it.tag === tag && it.kind === 'entry')) return 'that';
+      if (!tag) return 'that';
       return tag;
     }
     case 'fire':
@@ -62,13 +63,15 @@ const pair = (tags: [string, string], a: string[], b: string[]) =>
 // tar: bark kept hot (heat >= 2) with no air (covered by soil, rot or bone). cold wood: the same, deeper, from bark or tar.
 // green: a seed in rot, kept wet.
 export const CAUSES: Record<string, Record<string, string>> = {
-  black: { bark: 'bark', fire: 'heat', soil: 'cover', rot: 'cover', bone: 'cover', stone: 'cover' },
-  coldwood: { bark: 'bark', black: 'tar', fire: 'heat', soil: 'cover', rot: 'cover', bone: 'cover', stone: 'cover' },
+  black: { bark: 'bark', fire: 'heat', soil: 'cover', rot: 'rot', bone: 'bone', stone: 'stone' },
+  coldwood: { bark: 'bark', black: 'tar', fire: 'heat', soil: 'cover', rot: 'rot', bone: 'bone', stone: 'stone' },
   green: { rot: 'seed', roots: 'seed', rain: 'wet', river: 'wet' },
+};
+const CAUSE_WORD: Record<string, string> = {
+  bark: 'with bark', heat: 'by fire', cover: 'under dirt', seed: 'with scraps', wet: 'in the wet', tar: 'with black', rot: 'under rot', bone: 'by bone', stone: 'by stone',
 };
 export const PRODUCT_VERB: Record<string, string> = { black: 'glue', coldwood: 'carry', green: 'sow' };
 export const PRODUCT_MAT: Record<string, number> = { glue: M.TAR, carry: M.CHAR, sow: M.SPROUT };
-const VERB_PRODUCT: Record<string, string> = { glue: 'black', carry: 'coldwood', sow: 'green' };
 
 /** The verb a link points toward, and which measurable cause it names (empty if none). */
 export function linkKey(tags: [string, string]): { key: string; real: boolean; cause: string } {
@@ -163,7 +166,7 @@ export function adopt(s: State): void {
   if (!h) return;
   s.hyp = null;
   settle(s, h);
-  const it = newItem(s, 'rite', h.text, 'rite', { rite: `adopt:${h.tags.join('+')}@${riteCol(h)}`, canon: h.text });
+  const it = newItem(s, 'rite', h.text, 'rite', { rite: `adopt:${h.tags.join('+')}@${riteCol(s, h)}`, canon: h.text });
   s.fx.push({ t: s.t, k: 'new', id: it.id });
   log(s, 'rite', { key: it.rite, adopted: true, truth: h.key });
   say(s, `${vary(LINES.adopt, it.id)} ${riteDesc(it)}`);
@@ -233,6 +236,8 @@ export function run(s: State): void {
         const m = s.g.mat[idx(x, r)];
         if (m === M.TAR || m === M.CHAR || m === M.SPROUT) t.pre.push(idx(x, r) * 64 + m);
       }
+  t.snap = [];
+  for (const c of [t.test, t.ctrl]) for (const x of patchCols(c)) for (let r = 0; r < C.PATCH_ROWS; r++) t.snap.push(s.g.mat[idx(x, r)]);
   t.pt = measure(s, t.test, t.since ?? 0);
   t.pc = measure(s, t.ctrl, t.since ?? 0);
 }
@@ -240,12 +245,15 @@ export function run(s: State): void {
 /** The measurable causes in a patch: what the rules in world.ts actually respond to. */
 export function measure(s: State, c: number, since: number): Record<string, number> {
   const g = s.g;
-  const m = { bark: 0, tar: 0, heat: 0, cover: 0, seed: 0, wet: 0 };
+  const m = { bark: 0, tar: 0, heat: 0, cover: 0, seed: 0, wet: 0, rot: 0, bone: 0, stone: 0 };
   for (const x of patchCols(c))
     for (let r = 0; r < C.PATCH_ROWS; r++) {
       const i = idx(x, r);
       const mat = g.mat[i];
       if (mat === M.BARK) m.bark++;
+      if (mat === M.ROT) m.rot++;
+      if (mat === M.BONE) m.bone++;
+      if (mat === M.STONE) m.stone++;
       if (mat === M.TAR) m.tar++;
       m.heat = Math.max(m.heat, g.heat[i]);
       const seeded = (mat === M.ROT || mat === M.ASH) && g.seedy[i];
@@ -282,7 +290,7 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
   const h = t.hyp;
   log(s, 'judge', { same, key: h.key });
   if (same) {
-    s.fx.push({ t: s.t, k: 'struck', text: h.text });
+    s.fx.push({ t: s.t, k: 'struck', text: h.text, cols: [...patchCols(t.test), ...patchCols(t.ctrl)] });
     say(s, vary(LINES.same, s.t));
     return;
   }
@@ -297,21 +305,25 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
   const differs = (k: string) => (pt[k] ?? 0) > (pc[k] ?? 0);
   const formed = eff !== undefined && fresh(t.test).length > 0 && fresh(t.ctrl).length === 0;
   const pointed = col !== undefined && row !== undefined && fresh(t.test).includes(idx(col, row));
-  const truth = !!h.real && !!h.cause && differs(h.cause) && formed && pointed;
+  // a practice needs a real difference: the pointed cell changed in the wait and is not what the control has there
+  const at = (c: number, x: number, r: number) => (x - c + 1) * C.PATCH_ROWS + r;
+  const snapT = (x: number, r: number) => t.snap?.[at(t.test, x, r)];
+  const ctrlNow = (x: number, r: number) => s.g.mat[idx(x - t.test + t.ctrl, r)];
+  const changed =
+    col !== undefined && row !== undefined && patchCols(t.test).includes(col) && row < C.PATCH_ROWS &&
+    s.g.mat[idx(col, row)] !== snapT(col, row) && s.g.mat[idx(col, row)] !== ctrlNow(col, row);
+  const truth = h.key ? !!h.real && !!h.cause && differs(h.cause) && formed && pointed : changed;
   let name = h.key && VERB_NAME[h.key] ? VERB_NAME[h.key] : falseVerbName(s, h);
-  if (truth) {
-    // another cause also differed: the belief is muddier, and so is the word
-    const others = Object.values(CAUSES[VERB_PRODUCT[h.key]]).filter((k) => k !== h.cause);
-    if (others.some(differs)) name = name.slice(0, -1);
-  }
-  const verb = giveVerb(s, h.key || `act:${riteAct(h.tags)}`, name, truth || !h.key, t.by);
-  verb.canon = VERB_NAME[h.key] ?? name;
+  // everything else that differed between the patches sticks to the word: muddier knowledge is longer to keep
+  const prod = Object.keys(PRODUCT_VERB).find((p) => PRODUCT_VERB[p] === h.key);
+  const own = prod ? [...new Set(Object.values(CAUSES[prod]))] : [];
+  const extra = own.filter((k) => k !== h.cause && differs(k));
+  if (extra.length) name = `${name} ${CAUSE_WORD[extra[0]]}`;
+  const verb = giveVerb(s, h.key || `act:${riteAct(h.tags)}`, name, truth, t.by);
+  verb.canon = name;
+  if (!h.key && !truth) verb.verb = 'act:touch';
   say(s, vary(LINES.notSame, s.t));
-  if (h.key === 'sow' && truth) {
-    s.ended = s.t;
-    s.fx.push({ t: s.t, k: 'end' });
-    log(s, 'end');
-  }
+  if (h.key === 'sow' && truth) log(s, 'sowverb');
 }
 
 /** A belief about nothing strange becomes a practice named for what it does. */
@@ -353,8 +365,18 @@ export function useVerb(s: State, it: Item, col: number): void {
     perform(s, it.verb.slice(4), col);
     return;
   }
-  if (it.verb === 'sow' && !it.truth) {
-    perform(s, 'root', col);
+  if (it.verb === 'sow') {
+    if (!it.truth) {
+      perform(s, 'root', col);
+      return;
+    }
+    // sow on purpose: a seed set in the ground, marked as the band's own
+    const p = freePerson(s, 'use');
+    if (!p || s.supply.food < 1) return;
+    s.supply.food--;
+    assign(s, p, 'use', col, C.PLACE_FIRE_TIME, it.id);
+    pushDown(s, col, 1, M.ROT, { seedy: 1, waste: 2, wet: Math.max(2, s.g.wet[idx(col, 1)]) });
+    log(s, 'sow', { col });
     return;
   }
   const p = freePerson(s, 'use');
@@ -408,13 +430,15 @@ export function riteAct(tags: string[]): RiteAct {
   if (tags.some((t) => t === 'fire' || t === 'ash')) return 'feed';
   return 'touch';
 }
-export function riteCol(h: Hyp): number {
+export function riteCol(s: State, h: Hyp): number {
   const cell = h.refs.find((r) => r.k === 'cell');
   if (cell && cell.k === 'cell') return cell.col;
   if (h.refs.some((r) => r.k === 'fire')) return C.HEARTH_COL;
-  let n = 0;
-  for (const ch of h.text) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  return 1 + (n % (RIVER_COL - 2));
+  for (const id of h.items) {
+    const it = s.items.find((x) => x.id === id);
+    if (it?.col !== undefined) return it.col; // where the word was found
+  }
+  return C.HEARTH_COL + 2; // otherwise, at the edge of camp
 }
 export function placeName(col: number): string {
   if (Math.abs(col - C.HEARTH_COL) <= 1) return PLACE.fire;

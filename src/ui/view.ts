@@ -2,7 +2,7 @@ import { C, type QtyKey } from '../config/era1.ts';
 import { hooks } from '../sim/hooks.ts';
 import { bestVerb, capacity, cost, qtyShown, visible } from '../sim/mind.ts';
 import { M, type Item, type State } from '../sim/types.ts';
-import { cutRows, idx, raining, RIVER_COL } from '../sim/world.ts';
+import { cutRows, idx, raining, RIVER_COL, smoke } from '../sim/world.ts';
 import { isNight } from '../sim/hyp.ts';
 import { QTY_NOUN } from '../text/era1.ts';
 
@@ -17,7 +17,6 @@ export function glyphOf(mat: number, ch: number): string {
   return GLYPH[mat] ?? ' ';
 }
 
-const STRANGE: number[] = [M.MARK, M.TAR, M.CHAR, M.SPROUT, M.FALLEN];
 
 export interface MemCell {
   ch: string;
@@ -72,7 +71,7 @@ export function layoutMemory(s: State, sel = -1): MemCell[] {
       }
       if (ri >= rows.length) return false;
       if (col !== 0 && lead) {
-        if (k > 0) plan.push([rows[ri], col, { ch: ' ', cls: gapCls + ' gapin', id }]);
+        plan.push([rows[ri], col, { ch: ' ', cls: gapCls + (k > 0 ? ' gapin' : ' gap'), id }]);
         col++;
       }
       for (const c of w) plan.push([rows[ri], col++, c]);
@@ -117,6 +116,11 @@ export function layoutMemory(s: State, sel = -1): MemCell[] {
   let col = living.length ? ends[living[0]] : 0;
   const spill: [Item, string][] = [];
   for (const [it, cls] of pool) {
+    const len = glyphLen(visible(it)) + 1;
+    if (ri < living.length && col + len > (capOf[living[ri]] ?? 0) && len <= C.CAP_HUNGRY) {
+      ri++;
+      col = ri < living.length ? rowStart[living[ri]] : 0;
+    }
     const rows = living.slice(ri);
     if (!rows.length || !place(cellsFor(it, cls), rows, col, col === 0)) {
       spill.push([it, cls]);
@@ -126,12 +130,14 @@ export function layoutMemory(s: State, sel = -1): MemCell[] {
     col = cursor.col;
   }
   // whatever does not fit shows in the dark, losing letters
+  // over capacity: only in the dark, never between the living's words
+  const darkFree = (k: number) => !grid[k] && k % W >= capOf[Math.floor(k / W)];
   let k = 0;
   for (const [it] of spill) {
     for (const w of cellsFor(it, it.kind + ' over')) {
-      while (k < W * R && grid[k]) k++;
+      while (k < W * R && !darkFree(k)) k++;
       for (const c of w) {
-        while (k < W * R && grid[k]) k++;
+        while (k < W * R && !darkFree(k)) k++;
         if (k < W * R) grid[k++] = c;
       }
       k++;
@@ -153,6 +159,8 @@ export function layoutMemory(s: State, sel = -1): MemCell[] {
 export function memHidden(s: State): boolean {
   return !s.people.some((p) => p.appeared);
 }
+
+const glyphLen = (t: string) => Array.from(t).length;
 
 export interface View {
   sky: HTMLElement[];
@@ -223,8 +231,13 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
   // air line
   const H = C.HEARTH_COL;
   const lit = (c: number) => s.fires.some((f) => f.lit && Math.abs(f.col - c) <= 2);
+  const smoking = smoke(s);
   for (let c = 0; c < C.COLS; c++) {
     let ch = ' ', cls = '';
+    if (smoking.includes(c)) {
+      ch = "'";
+      cls = 'smoke';
+    }
     const sm = s.smell[c];
     if (sm > C.SMELL_SHOW) {
       ch = '~';
@@ -270,7 +283,7 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
         ch = glyphOf(mat, live ? g.ch[i] : g.sCh[i]);
         const age = s.t - g.sT[i];
         cls = live ? 'live' : age < C.DAY ? 'd1' : age < 2 * C.DAY ? 'd2' : 'd3';
-        if (STRANGE.includes(mat) || mat >= 32) cls += ' strange';
+        if (live && (mat === M.TAR || mat === M.CHAR || mat === M.SPROUT) && s.t - g.born[i] < C.DAY / 2) cls += ' freshly';
         if (mat === M.SOIL) cls += ' soil';
         else if (mat === M.OLD) cls += ' old';
         const fenced = !!t && t.phase !== 'fence' && t.phase !== 'arrange' && (inPatch(c, t.test, r) || inPatch(c, t.ctrl, r));
