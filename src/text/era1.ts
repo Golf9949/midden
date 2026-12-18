@@ -118,6 +118,7 @@ export const LINES = {
   arrive: ['others come down to the river. they do not know this ground.', 'others come. the ground is new to them.', 'others. they sit where the fire was.'],
   extinct: ['no one.', 'no one is left to keep anything.', 'the band is in the ground.'],
   planted: ['here the ground was first planted.'],
+  digs: ['digs.'],
   card: ['the rest is still in the ground.'],
 } as const;
 
@@ -209,6 +210,7 @@ export const ACT = {
   same: 'same',
   notSame: 'not same',
   bury: 'bury',
+  dig: 'dig',
   river: 'river',
   pin: 'keep',
   unpin: 'loosen',
@@ -217,6 +219,23 @@ export const ACT = {
   scraps: 'lay scraps',
   water: 'water',
   cover: 'cover',
+};
+
+// What a thing in the ground is, when tapped. The band knows these.
+export const NAME: Record<string | number, string> = {
+  0: 'dirt.',
+  1: 'old dirt. packed hard.',
+  2: 'a stone.',
+  3: 'flint. sharp. it makes fire.',
+  4: 'bark. dry. it burns.',
+  5: 'bone.',
+  6: 'scraps. they will stink.',
+  7: 'ash. what fire leaves.',
+  8: 'roots. food.',
+  9: 'the river.',
+  river: 'the river. it takes things away.',
+  marks: 'a mark. {ch}. someone made it.',
+  unknown: 'that. it is not dirt.',
 };
 
 // When the player has been still a while, one line about what is in front of them. In the band's voice.

@@ -7,7 +7,8 @@ import { refName } from '../sim/hyp.ts';
 import { inGrace, visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
-import { ACT, LINES, NUDGE } from '../text/era1.ts';
+import { ACT, LINES, NAME, NUDGE } from '../text/era1.ts';
+import { M } from '../sim/types.ts';
 import { load, save, storedStep, wipe } from './persist.ts';
 import { buildView, glyphOf, render, type MemCell, type UiMarks } from './view.ts';
 
@@ -50,7 +51,7 @@ try {
   /* best effort */
 }
 
-type Mode = 'idle' | 'pile' | 'link' | 'verb' | 'item';
+type Mode = 'idle' | 'pile' | 'link' | 'verb' | 'item' | 'dig';
 const ui: UiMarks & { mode: Mode; bury: boolean; refs: Ref[]; carry: 'bark' | 'food' | 'water' | 'soil' | null } = {
   mode: 'idle', bury: false, refs: [], pile: false, sel: -1, mark: null, picks: [], qtyPicks: [], pointing: false, carry: null,
 };
@@ -272,6 +273,8 @@ function drawActs(): void {
       ui.pointing ? 'on' : 'beckon',
     ]);
   } else if (!t) {
+    if (s.cuts > 0 && ui.mode !== 'pile' && ui.mode !== 'link')
+      specs.push([ACT.dig, () => { const on = ui.mode === 'dig'; resetMode(); if (!on) ui.mode = 'dig'; }, ui.mode === 'dig' ? 'on' : '']);
     if (ui.mode === 'pile') specs.push([ACT.bury, () => { ui.bury = !ui.bury; }, ui.bury ? 'on' : '']);
     const strange = s.items.some((it) => it.kind === 'entry' && ['black', 'coldwood', 'green'].includes(it.tag));
     const entries = s.items.filter((it) => it.kind === 'entry' && it.tag !== 'marks').length;
@@ -452,10 +455,25 @@ function tapGround(col: number, row: number, frac: number): void {
     resetMode();
     return;
   }
+  const digging = ui.mode === 'dig';
   resetMode();
   const cut = s.cut;
-  if (cut && Math.abs(frac - (cut.col + 0.5)) <= 0.8 && row <= cutRows(s)) {
-    if (!doAct({ a: 'take', col: cut.col, row })) nope(view.ground[row]?.[cut.col]);
+  if (!digging && cut && Math.abs(frac - (cut.col + 0.5)) <= 0.8 && row <= cutRows(s)) {
+    const m = s.g.mat[idx(cut.col, row)];
+    if (!doAct({ a: 'take', col: cut.col, row })) {
+      speak(nameOf(m, s.g.ch[idx(cut.col, row)]));
+      nope(view.ground[row]?.[cut.col]);
+    }
+    return;
+  }
+  // tapping what you have seen tells you what it is; it does not dig
+  if (!digging && col !== RIVER_COL && s.g.sT[idx(col, row)] >= 0) {
+    speak(nameOf(s.g.sMat[idx(col, row)], s.g.sCh[idx(col, row)]));
+    nope(cellEl);
+    return;
+  }
+  if (col === RIVER_COL && !digging) {
+    speak(NAME.river);
     return;
   }
   if (cut && cut.col === col) return nope(cellEl);
@@ -466,7 +484,10 @@ function tapGround(col: number, row: number, frac: number): void {
     return;
   }
   armed = -1;
-  if (!doAct({ a: 'cut', col })) {
+  if (doAct({ a: 'cut', col })) {
+    const who = s.people.find((p) => p.task?.kind === 'cut' && p.col === col);
+    if (who) speak(`${who.role} ${LINES.digs[0]}`);
+  } else {
     if (isNight(s)) darkFlash(col);
     else nope(cellEl);
   }
@@ -479,6 +500,18 @@ function dropIn(col: number): void {
 }
 
 let armed = -1;
+
+/** What a thing is, in a few words. Strange things not yet taken stay unnamed. */
+function nameOf(mat: number, ch: number): string {
+  const tagOf: Record<number, string> = { [M.TAR]: 'black', [M.CHAR]: 'coldwood', [M.SPROUT]: 'green' };
+  const tag = tagOf[mat];
+  if (tag) {
+    const it = s.items.find((x) => x.tag === tag);
+    return it ? visible(it) + '.' : NAME.unknown;
+  }
+  if (mat === M.MARK || mat === M.FALLEN) return NAME.marks.replace('{ch}', String.fromCharCode(ch));
+  return NAME[mat] ?? NAME.unknown;
+}
 
 function shakeFences(): void {
   groundEl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(2px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 180 });

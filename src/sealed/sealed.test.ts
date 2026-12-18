@@ -68,6 +68,7 @@ describe('h2', () => {
 describe('h4 h5', () => {
   it('stores accounts silently', () => {
     const s = createGame(12);
+    s.kept = 5;
     for (let k = 0; k < 90; k++) tick(s);
     act(s, { a: 'cut', col: 9 });
     expect((s.sealed as { f1?: number }).f1).toBe(9);

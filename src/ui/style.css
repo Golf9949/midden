@@ -268,7 +268,8 @@ body.dusk #sky {
   background: radial-gradient(circle, rgba(220, 130, 60, 0.4) 0%, rgba(220, 130, 60, 0) 72%);
 }
 #ground .cutcol {
-  background: rgba(255, 255, 255, 0.035);
+  background: #0a0807;
+  box-shadow: inset 2px 0 0 #3d3329, inset -2px 0 0 #3d3329;
 }
 #ground .fence-t {
   box-shadow: inset 0 0 0 1px rgba(185, 166, 142, 0.45);

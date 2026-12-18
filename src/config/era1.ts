@@ -126,6 +126,7 @@ export const C = {
   RITE_LABOUR: 20,
 
   // the first minutes teach the core: no deaths, no forgetting at nightfall, no rites, no teaching yet
+  PILES_AFTER_KEPT: 3, // waste piles start once the player has kept a few things
   GRACE: 960, // eight minutes, or until the first working verb
 
   // danger

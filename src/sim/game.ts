@@ -133,6 +133,8 @@ function meal(s: State, atDusk: boolean): void {
       s.hungerWarn = s.t;
     }
   }
+  // the band keeps its own scraps until the player has found their feet
+  if ((s.kept ?? 0) < C.PILES_AFTER_KEPT && s.t - s.bandStart < C.DAY) return;
   const rot: number[] = [];
   for (let k = 0; k < C.PILE_ROT; k++) rot.push(chance(s, C.PILE_SEEDY) ? 1 : 0);
   s.pile = { rot, bone: C.PILE_BONE, born: s.t, dusk: atDusk };
@@ -431,6 +433,7 @@ function take(s: State, col: number, row: number): void {
   if (!c || c.col !== col || row > cutRows(s) || row < 0) return;
   for (const h of hooks()) if (h.take?.(s, col, row)) return;
   const i = idx(col, row);
+  if ([M.ROOT, M.BARK, M.FLINT, M.MARK, M.TAR, M.CHAR, M.SPROUT, M.FALLEN, M.ROT].includes(s.g.mat[i] as never)) s.kept = (s.kept ?? 0) + 1;
   const g = s.g;
   const m = g.mat[i];
   const n = s.t + col * 7 + row;

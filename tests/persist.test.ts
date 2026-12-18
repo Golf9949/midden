@@ -35,6 +35,7 @@ describe('saves never go backwards', () => {
 describe('the river gives back', () => {
   it('waste thrown in the river washes up on the bank at the next rain', () => {
     const s = createGame(31);
+    s.kept = 5;
     for (let k = 0; k < C_MEAL(); k++) tick(s);
     expect(s.pile).not.toBeNull();
     act(s, { a: 'waste', dest: 'river', col: RIVER_COL });

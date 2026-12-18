@@ -223,6 +223,7 @@ export interface State {
   bandStart: number;
   extinct: boolean;
   hungerWarn: number;
+  kept?: number; // things the player has taken from the ground
   drift: { m: number; seedy: number }[]; // waste the river has not yet given back
   lastDuskCol: Record<string, number>;
 }
