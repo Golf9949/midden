@@ -9,12 +9,9 @@ The brief asks for a stop at every gate. The owner asked for autonomous work, so
 - **Bots and tests.** Headless bots (`src/bot/`, 5 strategies), 29 automated tests, and a phone-browser UI rule check.
 
 ## 2. Deploy link
-Not live yet. The repository is private, and free GitHub Pages needs it public. To go live:
-1. Settings → General → Danger Zone → change visibility to Public.
-2. Settings → Pages → Source: GitHub Actions.
-3. Re-run the `pages` workflow, or push anything.
+`https://golf9949.github.io/midden/`
 
-The page will then be at `https://golf9949.github.io/midden/`. Note that this URL contains your GitHub handle; see question 1.
+It is not working yet. Pages is set to "Deploy from a branch", so GitHub serves the raw source page, which can't run. To fix it: Settings → Pages → Build and deployment → Source: **GitHub Actions**. Then re-run the `pages` workflow, or push anything. The workflow already builds, tests and deploys the static site on every push to `main`.
 
 ## 3. Bot metrics against the targets
 300 seeds per strategy, director on. Run: `node src/bot/run.ts 300`.
