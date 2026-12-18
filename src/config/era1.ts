@@ -129,7 +129,9 @@ export const C = {
   PILES_AFTER_KEPT: 3, // waste piles start once the player has kept a few things
   GRACE: 960, // eight minutes, or until the first working verb
 
-  // danger
+  // danger. false for the curiosity-first slice: no deaths, hunger, fever, eyes, forgetting,
+  // hearth burn-out or teaching mutation. The systems stay in the code for later eras.
+  DANGER: false as boolean,
   FEVER_ONSET: 60, // smell over the line at camp for 30 s
   FEVER_KILL: 120, // then 60 s of fever
   EYES_STEP: 8, // eyes move a column every 4 s

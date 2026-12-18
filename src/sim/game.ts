@@ -6,7 +6,7 @@ import {
   noteItem, patchCols, placeFire, riteRuns, run, startTest, usable, useVerb,
 } from './hyp.ts';
 import {
-  addEntry, appear, assign, freePerson, freeSlotPerson, holds, inGrace, kill, log, newItem, nightfallFade, overflow,
+  addEntry, appear, assign, danger, freePerson, freeSlotPerson, holds, inGrace, kill, log, newItem, nightfallFade, overflow,
   randomLetterMutation, recover, refreshQty, removeItem, say, toFragment,
 } from './mind.ts';
 import { chance, int } from './rng.ts';
@@ -115,6 +115,10 @@ function meal(s: State, atDusk: boolean): void {
     if (s.hungry) say(s, vary(LINES.fed, s.t));
     s.hungry = false;
     s.hungerStreak = 0;
+  } else if (!C.DANGER) {
+    // nobody goes hungry in this slice: meals are flavour and the source of scraps
+    s.supply.food = 0;
+    s.met.food = true;
   } else {
     s.supply.food = 0;
     s.met.food = true;
@@ -125,7 +129,7 @@ function meal(s: State, atDusk: boolean): void {
       log(s, 'warn', { cause: 'hunger' });
       s.hungerWarn = s.t;
     }
-    if (s.hungerStreak >= 2 && !inGrace(s)) {
+    if (s.hungerStreak >= 2 && danger(s)) {
       const seen = s.people.filter((p) => p.alive && p.appeared);
       const alive = seen.length ? seen : s.people.filter((p) => p.alive);
       const p = alive.reduce((a, b) => (b.busy > a.busy ? b : a));
@@ -234,6 +238,8 @@ function fires(s: State): void {
       s.supply.bark--;
       s.met.bark = true;
       h.fuelAt = s.t + C.HEARTH_BURN_EVERY;
+    } else if (!C.DANGER) {
+      h.fuelAt = s.t + C.HEARTH_BURN_EVERY; // the hearth dims but never goes out
     } else {
       h.lit = false;
       say(s, vary(LINES.hearthOut, s.t));
@@ -279,7 +285,7 @@ function campSmell(s: State): number {
 }
 
 function fever(s: State): void {
-  const over = campSmell(s) > C.SMELL_FEVER && !inGrace(s);
+  const over = campSmell(s) > C.SMELL_FEVER && danger(s);
   if (over && s.campSmellSince < 0) {
     s.campSmellSince = s.t;
     say(s, vary(LINES.smellCamp, s.t));
@@ -312,7 +318,7 @@ function fever(s: State): void {
 }
 
 function wolves(s: State): void {
-  if (!isNight(s)) {
+  if (!isNight(s) || !C.DANGER) {
     s.eyes = [];
     return;
   }
@@ -535,7 +541,7 @@ function teach(s: State, it: Item, target: Person): void {
   if (!teacher || teacher.id === target.id) return;
   let spell = it.spell.slice(0, it.spell.length - it.lost);
   let mutate = 0;
-  if (int(s, C.MUTATE_ONE_IN) === 0) {
+  if (C.DANGER && int(s, C.MUTATE_ONE_IN) === 0) {
     mutate = chance(s, 0.5) ? 1 : -1;
     spell = randomLetterMutation(s, spell, mutate);
   }

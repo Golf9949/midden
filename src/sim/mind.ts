@@ -31,6 +31,11 @@ export function inGrace(s: State): boolean {
   return !s.items.some((it) => it.kind === 'verb' && it.truth && ['glue', 'carry', 'sow'].includes(it.verb ?? ''));
 }
 
+/** Whether anything can be lost right now: danger is switched on and the first minutes are over. */
+export function danger(s: State): boolean {
+  return C.DANGER && !inGrace(s);
+}
+
 /** Memory the living band can hold: everyone alive carries some, whether or not they have acted yet. */
 export function capacity(s: State): number {
   let n = 0;
@@ -222,6 +227,7 @@ export function salience(it: Item): number {
 }
 
 export function overflow(s: State): void {
+  if (!C.DANGER) return;
   if (s.t % C.OVERFLOW_EVERY !== 0) return;
   if (used(s) <= capacity(s)) return;
   let worst: Item | null = null;
@@ -240,7 +246,7 @@ export function loseLetter(s: State, it: Item): void {
 }
 
 export function nightfallFade(s: State, dayStart: number): void {
-  if (inGrace(s)) return;
+  if (!danger(s)) return;
   for (const it of [...s.items]) {
     const fades = (it.kind === 'entry' && !it.pinned) || (it.kind === 'verb' && it.holder < 0 && !it.pinned);
     if (fades && it.used < dayStart) loseLetter(s, it);

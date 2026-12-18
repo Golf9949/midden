@@ -71,3 +71,6 @@ Each line: what the brief said or left open → what the build does → why.
 - **One memory row per person.** A role's 40 capacity cells are exactly one row of the 40-column panel. A person's name and what they hold sit in their row, and spoken things fill the room left in living rows. Hunger darkens half a row, and death darkens the whole row.
 - **Phase 0 (the scripted fake) was skipped.** The real opening was built directly, and the Phase 0 question (do people know what to do with no text?) still needs real people. Bot and critic passes stand in until then.
 - **Neutral metadata.** The git author is `midden`. Fonts are self-hosted. The page makes no third-party requests and sets a strict CSP. The repository sits under the owner's account because this environment can't create organisations.
+
+## Curiosity-first slice (owner-approved departures from the brief)
+- **No survival pressure.** `C.DANGER = false` switches off hunger, fever, eyes, memory overflow, nightfall forgetting, hearth burn-out and teaching mutation. `danger(s)` (= `C.DANGER` and past the grace period) gates them. The code stays for later eras. The hearth only dims when bark runs out, and stops beckoning. Meals and waste piles remain as the source of rot and seeds.

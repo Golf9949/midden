@@ -211,8 +211,14 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
     if (f && f.lit) {
       // a fire runs down where anyone can see it
       const left = f.kind === 'hearth' ? s.supply.bark * C.HEARTH_BURN_EVERY + (f.fuelAt - s.t) : f.until - s.t;
-      ch = left > 60 ? '*' : left > 24 ? '+' : '·';
-      cls = 'fire' + (left > 60 ? '' : ' low beckon');
+      if (f.kind === 'hearth' && !C.DANGER) {
+        // the hearth cannot go out in this slice: it only dims, and asks for nothing
+        ch = left > 60 ? '*' : '+';
+        cls = 'fire' + (left > 60 ? '' : ' low');
+      } else {
+        ch = left > 60 ? '*' : left > 24 ? '+' : '·';
+        cls = 'fire' + (left > 60 ? '' : ' low beckon');
+      }
     }
     else if (f && f.kind === 'hearth' && f.seen) { ch = ','; cls = 'ember beckon'; }
     const eye = s.eyes.find((e) => e.col === c);
