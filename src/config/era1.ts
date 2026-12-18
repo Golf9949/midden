@@ -25,12 +25,14 @@ export const C = {
   CARRIED_BED_ROWS: 2,
   SURFACE_HEAT_CAP: 1, // open air cools the surface; sources are exempt
 
+  WIND_DAYS: 2, // the wind holds for two days
+
   // wet
   WET_MAX: 3,
   WET_DECAY_OPEN: 60, // -1 every 30 s in the open, unless raining
   WET_DECAY_BURIED: 720, // -1 every 6 min under cover
   WET_SINK_EVERY: 20, // wet sinks one row per 10 s
-  RIVER_BANK_WET: 2, // the column beside the river never dries below this
+  RIVER_BANK_WET: 1, // the column beside the river never quite dries
   RAIN_LEN: 60,
   RAIN_ADD: 2,
 
@@ -70,7 +72,7 @@ export const C = {
   SMELL_SPREAD: 0.22,
   SMELL_WIND: 0.3,
   SMELL_SHOW: 0.35,
-  SMELL_FEVER: 1.4,
+  SMELL_FEVER: 1.2,
 
   // cutting
   CUT_TIME: 10,
@@ -115,7 +117,7 @@ export const C = {
   START_FLINT: 2,
   MEAL_FOOD: 2,
   HEARTH_BURN_EVERY: 80, // one bark every 40 s
-  HEARTH_NIGHT_REACH: 1, // how far the hearth's light stops eyes at night
+  HEARTH_NIGHT_REACH: 3, // how far the hearth's light stops eyes at night
   CARRIED_REACH: 3,
   CARRIED_FIRE_LEN: 240,
   CARRIED_FIRE_BARK: 1,
@@ -136,7 +138,7 @@ export const C = {
 
   // hypotheses
   TEST_DAYS: 3,
-  TEST_SPEED: 12,
+  TEST_SPEED: 24, // three days in about 15 s
   PATCH_W: 3,
   PATCH_ROWS: 5,
   HABIT_REPEAT: 3,

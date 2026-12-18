@@ -159,13 +159,13 @@ export function freePerson(s: State, kind: TaskKind, exclude = -1): Person | nul
 export function appear(s: State, p: Person): void {
   if (p.appeared) return;
   p.appeared = true;
+  p.seat = s.people.filter((q) => q.appeared).length - 1;
   newItem(s, 'person', p.role, 'person', { person: p.id, holder: p.id });
   s.fx.push({ t: s.t, k: 'appear', id: p.id });
   log(s, 'person', { role: p.role });
   if (s.band === 0 && p.id === 2) {
     // the keeper of nights carries the notched bone
-    const bone = newItem(s, 'entry', 'cut bone', 'cutbone', { holder: p.id, pinned: true });
-    s.fx.push({ t: s.t, k: 'new', id: bone.id });
+    newItem(s, 'entry', 'cut bone', 'cutbone', { holder: p.id, pinned: true });
     log(s, 'entry', { tag: 'cutbone' });
   }
 }

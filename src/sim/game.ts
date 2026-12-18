@@ -2,7 +2,7 @@ import { C } from '../config/era1.ts';
 import { LINES, ROLES, ROLES_LATER, TAKE, vary } from '../text/era1.ts';
 import { hooks } from './hooks.ts';
 import {
-  adopt, arrange, breakRite, cutBand, cutDepthFor, cutPatch, dawnRites, dropHyp, fence, habit, isNight, judge, link,
+  adopt, arrange, breakRite, cutBand, cutDepthFor, cutPatch, dawnRites, dropHyp, fence, habit, isNight, judge, link, runRites,
   noteItem, patchCols, placeFire, riteRuns, run, startTest, usable, useVerb,
 } from './hyp.ts';
 import {
@@ -24,7 +24,7 @@ const dusk = C.DAY - C.NIGHT;
 function makePeople(s: State, roles: readonly string[]): void {
   s.people = roles.map((role, id) => {
     const home = H - C.CAMP_SPREAD + (id % (2 * C.CAMP_SPREAD + 1));
-    return { id, role, alive: true, appeared: false, col: home, home, task: null, busy: 0, fever: -1, died: -1 };
+    return { id, role, alive: true, appeared: false, col: home, home, task: null, busy: 0, fever: -1, died: -1, seat: -1 };
   });
 }
 
@@ -63,7 +63,7 @@ export function guarded(s: State, col: number): boolean {
 function dawn(s: State): void {
   for (const p of s.people) p.busy = 0;
   s.eyes = [];
-  s.wind = chance(s, 0.5) ? 1 : -1;
+  if (Math.floor(s.t / C.DAY) % C.WIND_DAYS === 0) s.wind = chance(s, 0.5) ? 1 : -1;
   s.rainAt = s.t === 0 ? -1000 : s.t + int(s, C.DAY - C.RAIN_LEN);
   s.fx.push({ t: s.t, k: 'dawn' });
   if (s.t > 0) for (let k = 0; k < C.DEADFALL; k++) {
@@ -72,6 +72,11 @@ function dawn(s: State): void {
   }
   if (s.extinct) newBand(s);
   dawnRites(s);
+  const dawnRite = s.items.find((it) => it.rite?.startsWith('dawn:'));
+  if (dawnRite && riteRuns(s, dawnRite)) {
+    const col = s.lastDuskCol[dawnRite.rite!];
+    if (col !== undefined && canCut(s, col)) cut(s, col, C.CUT_DEPTH, true);
+  }
 }
 
 function newBand(s: State): void {
@@ -176,6 +181,7 @@ export function tick(s: State): void {
   if (ph === dusk) {
     nightfallFade(s, s.t - dusk);
     meal(s, true);
+    runRites(s, true);
   }
   if (s.cut && s.t - s.cut.opened >= C.CUT_OPEN_FOR) s.cut = null;
   fever(s);
@@ -197,6 +203,7 @@ function testStep(s: State): void {
     stepMaterials(s, cols, clock);
   }
   t.clock = clock0 + C.TEST_SPEED;
+  for (const c of cols) see(s, c, 0); // the surface is always in view
   t.runLeft--;
   if (t.runLeft <= 0) {
     t.phase = 'cut';
@@ -372,7 +379,7 @@ function nightOk(s: State, col: number): boolean {
 }
 
 export function canCut(s: State, col: number): boolean {
-  return isLand(col) && !s.test && nightOk(s, col) && !!freePerson(s, 'cut');
+  return isLand(col) && (!s.test || s.test.phase === 'arrange') && nightOk(s, col) && !!freePerson(s, 'cut');
 }
 
 function cut(s: State, col: number, depth: number, auto = false): void {
@@ -519,6 +526,32 @@ function unpin(s: State, it: Item): void {
   if (it.kind === 'entry') it.holder = -1;
 }
 
+/** Lay a supply on the surface of a fenced patch. The experiment is built by hand. */
+function lay(s: State, q: 'bark' | 'food', col: number): void {
+  const t = s.test;
+  if (!t || t.phase !== 'arrange' || !isLand(col)) return;
+  if (Math.abs(col - t.test) > 1 && Math.abs(col - t.ctrl) > 1) return;
+  if (s.supply[q] < 1) return;
+  const p = freePerson(s, 'carry');
+  if (!p) return;
+  s.supply[q]--;
+  assign(s, p, 'carry', col, 2);
+  if (q === 'bark') pushDown(s, col, 0, M.BARK, { wet: 0 });
+  else pushDown(s, col, 0, M.ROT, { wet: 1, seedy: chance(s, C.PILE_SEEDY) ? 1 : 0 });
+  if (Math.abs(col - t.test) <= 1) t.placed++;
+  log(s, 'lay', { q, col });
+}
+
+/** Someone carries water from the river and pours it on a column. */
+function water(s: State, col: number): void {
+  if (!isLand(col)) return;
+  const p = freePerson(s, 'carry');
+  if (!p) return;
+  assign(s, p, 'carry', col, C.CARRY_RIVER);
+  for (let r = 0; r < 3; r++) s.g.wet[idx(col, r)] = C.WET_MAX;
+  log(s, 'water', { col });
+}
+
 function relight(s: State): void {
   const h = hearth(s);
   if (h.lit || s.supply.flint < 1 || s.supply.bark < 1) return;
@@ -539,7 +572,7 @@ export function act(s: State, a: Action): boolean {
         const t = s.test;
         if (patchCols(t.test).includes(a.col)) cutPatch(s, 'test');
         else if (patchCols(t.ctrl).includes(a.col)) cutPatch(s, 'ctrl');
-      } else if (!s.test) {
+      } else if (!s.test || s.test.phase === 'arrange') {
         const glue = a.deep ? s.items.find((it) => it.verb === 'glue' && usable(it)) ?? null : null;
         cut(s, a.col, a.deep ? cutDepthFor(glue) : C.CUT_DEPTH);
       }
@@ -585,7 +618,16 @@ export function act(s: State, a: Action): boolean {
       startTest(s);
       break;
     case 'drop':
-      dropHyp(s);
+      if (s.test && (s.test.phase === 'fence' || s.test.phase === 'arrange')) {
+        log(s, 'abandon');
+        s.test = null;
+      } else dropHyp(s);
+      break;
+    case 'lay':
+      lay(s, a.q, a.col);
+      break;
+    case 'water':
+      water(s, a.col);
       break;
     case 'fence':
       fence(s, a.col);
@@ -613,7 +655,7 @@ export function act(s: State, a: Action): boolean {
       if (!it || !usable(it)) break;
       if (it.verb === 'glue') {
         it.used = s.t;
-        if (!s.test) cut(s, a.col, cutDepthFor(it));
+        if (!s.test || s.test.phase === 'arrange') cut(s, a.col, cutDepthFor(it));
       } else useVerb(s, it, a.col);
       break;
     }

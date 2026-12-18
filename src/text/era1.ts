@@ -38,7 +38,7 @@ const PAST: Record<string, [string, string[]]> = {
   'the one who knows roots': ['the one who knew roots', ['the bitter ones and the good ones look the same now.', 'so are the roots.']],
   'the one who keeps nights': ['the one who kept nights', ['so is the count.', 'the bone goes with them.']],
   'the one who tends fire': ['the one who tended fire', ['the fire does not know.', 'someone else feeds it now.']],
-  'the quick one': ['the quick one', ['not quick enough.', 'the place they ran to is still there.']],
+  'the quick one': ['the quick one', ['the paths they made are still there.', 'the place they ran to is still there.']],
   'the one who buries': ['the one who buried', ['someone else will have to.', 'the ground does not mind who.']],
   'the one who carries water': ['the one who carried water', ['the path to the river stays.', 'the river does not notice.']],
   'the one who sings': ['the one who sang', ['so is the song.', 'the band is quieter by one song.']],
@@ -50,11 +50,11 @@ const PAST: Record<string, [string, string[]]> = {
   'the one who smells rain': ['the one who smelled rain', ['the rain will come anyway.', 'so is the smell of rain.']],
   'the one who counts fingers': ['the one who counted fingers', ['so are the fingers.', 'so is the count.']],
   'the one who keeps fire': ['the one who kept fire', ['the fire does not know.', 'someone else feeds it now.']],
-  'the tall one': ['the tall one', ['the ground is long enough.', 'there is room.']],
-  'the one who stays': ['the one who stayed', ['and stays.', 'still here, lower down.']],
+  'the tall one': ['the tall one', ['so is what they reached for.', 'they could see over the others. not now.']],
+  'the one who stays': ['the one who stayed', ['they did not go far.', 'still here, lower down.']],
   'the one who fetches': ['the one who fetched', ['nothing comes back now.', 'the paths stay.']],
   'the one who hums': ['the one who hummed', ['so is the tune.', 'the band is quieter.']],
-  'the small one': ['the small one', ['there was not much to keep.', 'a small hole.']],
+  'the small one': ['the small one', ['there was not much to keep.', 'so is what they had begun to keep.']],
   'the one with one eye': ['the one with one eye', ['they saw half and kept all of it.', 'so is the other half.']],
   'the oldest one': ['the oldest one', ['so is most of what the band knew.', 'the oldest things go first.']],
   'the one who looks up': ['the one who looked up', ['the sky does not notice.', 'no one looks up now.']],
@@ -79,12 +79,12 @@ export const DESC: Record<string, string[]> = {
   ],
   green: ['green, where the scraps went.', 'green. small. where the scraps were.', 'green, out of the rot.'],
   cutbone: ['a bone with cuts. some old, some new.', 'a bone with cuts. the new ones are white.', 'a bone with cuts. someone kept adding them.'],
-  night: ['night. it comes every time.', 'night. the light stops at the fire.', 'night. it comes back.'],
-  rain: ['rain. it goes into the ground and stays there.', 'rain. the ground drinks it.', 'rain. it goes down.'],
+  night: ['night. it comes every time.', 'night. the same dark as before.', 'night. it comes back.'],
+  rain: ['rain. it smells of stone.', 'rain. the ground drinks it.', 'rain. it goes down.'],
   eyes: ['eyes, where the light stops.', 'eyes. two. they wait.', 'eyes, at the edge of the fire.'],
   stink: ['the wind comes from the pit.', 'the wind brings the pit with it.', 'the pit, on the wind.'],
   name: ['a name, wrong in places.', 'someone. the letters came up wrong.', 'a name. not quite the name.'],
-  qty: ['how much. not how many.', 'a word for how much.', 'more or less. a word for it.'],
+  qty: ['a word for it.', 'a word for how much.', 'more or less.'],
 };
 
 export const TAKE: Record<string, string[]> = {
@@ -111,7 +111,7 @@ export const LINES = {
     'it happens where we made it happen.',
     'again. only where we made it.',
   ],
-  adopt: ['it is decided. every dawn now.', 'it will be done. every dawn.', 'decided. no one asks why.'],
+  adopt: ['it is decided.', 'it will be done.', 'decided. no one asks why.'],
   broken: ['let go. no one does it now.', 'it stops. the band waits to see.', 'no one does it now.'],
   mutateUp: ['she taught it wrong. it holds longer wrong.', 'taught wrong. it holds longer wrong.', 'a sound too many. it holds longer.'],
   mutateDown: ['a sound went missing in the teaching.', 'taught short. something fell out.', 'a sound is gone from it.'],
@@ -133,15 +133,16 @@ export const HABIT: Record<string, { name: string; line: string }> = {
   'dawn:mid': { name: 'first cut between', line: 'at dawn the first cut is between the fire and the river. it has always been.' },
 };
 
-// Adopted beliefs become rites with a daily cost. Specific and odd, never vague.
-export const RITE_LINES = [
-  'each dawn the one who sings stands where it was said. no one asks.',
-  'each dawn bark goes into the ground there. it is not dug up.',
-  'each dawn a root is left for it.',
-  'the bone-carrier must not sleep by the pit.',
-  'each dawn someone touches it twice. the same hand.',
-  'each dawn the youngest says it aloud to the fire.',
-];
+// Adopted beliefs become rites: something the band does, at a place, every day.
+export const RITE_ACT: Record<string, string> = {
+  bark: 'each dawn a piece of bark goes into the ground {place}. it is not dug up.',
+  root: 'each dawn a root is left in the ground {place}. no one eats it.',
+  water: 'each dawn water is carried {place} and poured out.',
+  vigil: 'at dusk someone goes to sit {place} until it is light.',
+  feed: 'at dusk bark goes into the fire for nothing.',
+  touch: 'each dawn someone touches the ground {place} twice. the same hand.',
+};
+export const PLACE = { fire: 'by the fire', river: 'by the river', far: 'on the far side', mid: 'between the fire and the river' };
 
 export const NOUN: Record<string, string> = {
   bark: 'bark',
@@ -175,7 +176,8 @@ export const VERB_NAME: Record<string, string> = {
   sow: 'sow by the rot',
 };
 
-export const FALSE_VERB = ['feed the', 'wake the', 'turn the', 'warm the', 'hush the', 'wet the'];
+// Names for beliefs about nothing in particular. Plain, and never the noun that was linked.
+export const FALSE_VERB = ['bank the coals', 'turn the soil', 'mark the stone', 'call the rain', 'feed the ground', 'hush the pit', 'wake the river', 'keep the eyes', 'sweep the ash', 'walk the edge'];
 
 export const QTY_NOUN: Record<string, string> = { food: 'roots', bark: 'bark', flint: 'flint', band: '', nights: 'nights' };
 

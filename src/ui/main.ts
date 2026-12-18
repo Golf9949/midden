@@ -3,6 +3,7 @@ import { C, TICK_MS, type QtyKey } from '../config/era1.ts';
 import { directorStep } from '../director/director.ts';
 import { deepFlag, install } from '../sealed/index.ts';
 import { act, createGame, hearth, isNight, tick, usable } from '../sim/game.ts';
+import { refName } from '../sim/hyp.ts';
 import { visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
@@ -18,6 +19,7 @@ if (dev.has('reset')) {
   wipe();
   history.replaceState(null, '', location.pathname);
 }
+const alt = dev.has('alt'); // second treatment of the key moments, for comparison
 const seedParam = [...dev].find((d) => d.startsWith('seed='));
 
 let s: State = load() ?? createGame(seedParam ? Number(seedParam.slice(5)) >>> 0 : (Math.random() * 2 ** 32) >>> 0, !dev.has('nodir'));
@@ -45,8 +47,8 @@ try {
 }
 
 type Mode = 'idle' | 'pile' | 'link' | 'verb' | 'item';
-const ui: UiMarks & { mode: Mode; bury: boolean; refs: Ref[] } = {
-  mode: 'idle', bury: false, refs: [], pile: false, sel: -1, mark: null, picks: [], qtyPicks: [],
+const ui: UiMarks & { mode: Mode; bury: boolean; refs: Ref[]; carry: 'bark' | 'food' | 'water' | null } = {
+  mode: 'idle', bury: false, refs: [], pile: false, sel: -1, mark: null, picks: [], qtyPicks: [], pointing: false, carry: null,
 };
 let cells: MemCell[] = [];
 
@@ -72,9 +74,16 @@ function effects(): void {
   for (const e of s.fx) {
     if (e.k === 'say') speak(String(e.text));
     else if (e.k === 'new') {
-      groundEl.classList.remove('tremor');
-      void groundEl.offsetWidth;
-      groundEl.classList.add('tremor');
+      if (alt && s.cut) {
+        for (let r = 0; r < view.ground.length; r++) {
+          const c = view.ground[r][s.cut.col];
+          c.animate([{ backgroundColor: 'rgba(255,240,210,0.28)' }, { backgroundColor: 'rgba(255,240,210,0)' }], { duration: 380, delay: r * 12 });
+        }
+      } else {
+        groundEl.classList.remove('tremor');
+        void groundEl.offsetWidth;
+        groundEl.classList.add('tremor');
+      }
       try {
         if ('vibrate' in navigator) navigator.vibrate(15);
       } catch {
@@ -85,6 +94,7 @@ function effects(): void {
     else if (e.k === 'sink') fallItem(Number(e.id), C.HEARTH_COL);
     else if (e.k === 'breathe') {
       memEl.classList.add('breathe');
+      if (alt) memEl.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.94)' }, { transform: 'scaleY(1)' }], { duration: 400, easing: 'ease-in-out' });
       setTimeout(() => memEl.classList.remove('breathe'), 500);
     } else if (e.k === 'end') endSlice();
   }
@@ -121,8 +131,8 @@ function dropLetters(letters: readonly (readonly [string, DOMRect])[], col: numb
     e.style.left = `${r.left}px`;
     e.style.top = `${r.top}px`;
     document.body.appendChild(e);
-    const dx = target.left + target.width / 2 - r.left;
-    const dy = target.top + target.height / 2 - r.top;
+    const dx = alt ? 0 : target.left + target.width / 2 - r.left;
+    const dy = alt ? 40 + Math.random() * 30 : target.top + target.height / 2 - r.top;
     const a = e.animate(
       [
         { transform: 'translate(0,0)', opacity: 1 },
@@ -138,7 +148,11 @@ function dropLetters(letters: readonly (readonly [string, DOMRect])[], col: numb
 function endSlice(): void {
   if (ending) return;
   ending = true;
-  document.body.classList.add('clay');
+  if (alt) {
+    const parts = ['sky', 'air', 'ground', 'say', 'supply', 'mem', 'acts'].map((id) => document.getElementById(id)!);
+    parts.forEach((el, k) => setTimeout(() => el.classList.add('clayed'), k * 300));
+    setTimeout(() => parts.forEach((el) => el.classList.remove('clayed')), 4000);
+  } else document.body.classList.add('clay');
   setTimeout(() => {
     document.body.classList.remove('clay');
     speak(LINES.planted[0]);
@@ -167,7 +181,11 @@ function draw(): void {
   for (const [id, until] of fresh) if (until < now) fresh.delete(id);
   lastCells = cells;
   lastItems = s.items.map((x) => ({ ...x }));
-  if (s.hyp) {
+  if (ui.mode === 'link' && ui.refs.length === 1) {
+    sayEl.textContent = `${refName(s, ui.refs[0])} _`;
+    sayEl.classList.add('on', 'hyp');
+    sayUntil = Infinity;
+  } else if (s.hyp) {
     sayEl.textContent = s.hyp.text;
     sayEl.classList.add('on', 'hyp');
     sayUntil = Infinity;
@@ -206,17 +224,20 @@ function drawActs(): void {
   const t = s.test;
   if (s.hyp) {
     specs.push([ACT.adopt, () => doAct({ a: 'adopt' }), ''], [ACT.test, () => doAct({ a: 'test' }), ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
+  } else if (t?.phase === 'fence') {
+    specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'arrange') {
-    specs.push(
-      [ACT.bark, () => doAct({ a: 'arrange', what: 'bark' }), ''],
-      [ACT.scraps, () => doAct({ a: 'arrange', what: 'scraps' }), ''],
-      [ACT.water, () => doAct({ a: 'arrange', what: 'water' }), ''],
-      [ACT.cover, () => doAct({ a: 'arrange', what: 'cover' }), ''],
-      [ACT.run, () => doAct({ a: 'run' }), ''],
-    );
+    specs.push([ACT.run, () => doAct({ a: 'run' }), ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'judge') {
     specs.push([ACT.same, () => doAct({ a: 'judge', same: true }), '']);
-    if (ui.mark) specs.push([ACT.notSame, () => doAct({ a: 'judge', same: false, col: ui.mark!.col, row: ui.mark!.row }), '']);
+    specs.push([
+      ACT.notSame,
+      () => {
+        if (ui.mark) doAct({ a: 'judge', same: false, col: ui.mark.col, row: ui.mark.row });
+        else ui.pointing = !ui.pointing;
+      },
+      ui.pointing ? 'on' : '',
+    ]);
   } else if (!t) {
     if (ui.mode === 'pile') specs.push([ACT.bury, () => { ui.bury = !ui.bury; }, ui.bury ? 'on' : '']);
     const entries = s.items.filter((it) => it.kind === 'entry').length;
@@ -242,6 +263,7 @@ function drawActs(): void {
 }
 
 function resetMode(): void {
+  ui.carry = null;
   ui.mode = 'idle';
   ui.pile = false;
   ui.bury = false;
@@ -280,10 +302,23 @@ function addRef(r: Ref): void {
   }
 }
 
-function doAct(a: Action): void {
-  if (a.a !== 'arrange') ui.mark = a.a === 'judge' ? null : ui.mark;
-  act(s, a);
+function doAct(a: Action): boolean {
+  if (a.a === 'judge') {
+    ui.mark = null;
+    ui.pointing = false;
+  }
+  const ok = act(s, a);
   persist();
+  return ok;
+}
+
+/** Every ignored tap still gets a bodily answer: the thing touched dips. */
+function nope(el: HTMLElement | null | undefined): void {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(1px)', opacity: 0.55 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 200 });
+}
+function darkFlash(col: number): void {
+  for (const row of view.ground) row[col].animate([{ backgroundColor: 'rgba(0,0,0,0.55)' }, { backgroundColor: 'rgba(0,0,0,0)' }], { duration: 220 });
 }
 
 function after(): void {
@@ -293,21 +328,37 @@ function after(): void {
 // ---------- taps
 
 function tapGround(col: number, row: number, frac: number): void {
+  const cellEl = view.ground[row]?.[col];
   const t = s.test;
-  if (t) {
-    if (t.phase === 'fence') doAct({ a: 'fence', col });
-    else if (t.phase === 'cut' || t.phase === 'judge') {
+  if (t && t.phase !== 'arrange') {
+    if (t.phase === 'fence') {
+      if (!doAct({ a: 'fence', col })) shakeFences();
+    } else if (t.phase === 'cut' || t.phase === 'judge') {
       const inT = Math.abs(col - t.test) <= 1 && row < C.PATCH_ROWS;
       const inC = Math.abs(col - t.ctrl) <= 1 && row < C.PATCH_ROWS;
       if (t.phase === 'judge' && inT && t.cutT) {
         ui.mark = ui.mark && ui.mark.col === col && ui.mark.row === row ? null : { col, row };
+        if (ui.pointing && ui.mark) doAct({ a: 'judge', same: false, col, row });
       } else if (inT) doAct({ a: 'cutpatch', which: 'test' });
       else if (inC) doAct({ a: 'cutpatch', which: 'ctrl' });
-    }
+      else nope(cellEl);
+    } else nope(cellEl);
+    return;
+  }
+  if (t && ui.carry) {
+    // building the experiment by hand: what was picked up goes where the finger says
+    const ok = ui.carry === 'water' ? doAct({ a: 'water', col }) : doAct({ a: 'lay', q: ui.carry, col });
+    if (!ok) nope(cellEl);
+    return;
+  }
+  if (t && col === RIVER_COL) {
+    ui.carry = 'water';
+    ui.qtyPicks = [];
     return;
   }
   if (ui.mode === 'link') {
     if (s.g.sT[idx(col, row)] >= 0 && col !== RIVER_COL) addRef({ k: 'cell', col, row });
+    else nope(cellEl);
     return;
   }
   if (ui.mode === 'pile') {
@@ -317,18 +368,25 @@ function tapGround(col: number, row: number, frac: number): void {
     return;
   }
   if (ui.mode === 'verb') {
-    doAct({ a: 'use', id: ui.sel, col });
+    if (!doAct({ a: 'use', id: ui.sel, col })) nope(cellEl);
     resetMode();
     return;
   }
   resetMode();
   const cut = s.cut;
   if (cut && Math.abs(frac - (cut.col + 0.5)) <= 0.8 && row <= cutRows(s)) {
-    doAct({ a: 'take', col: cut.col, row });
+    if (!doAct({ a: 'take', col: cut.col, row })) nope(view.ground[row]?.[cut.col]);
     return;
   }
-  if (cut && cut.col === col) return;
-  doAct({ a: 'cut', col });
+  if (cut && cut.col === col) return nope(cellEl);
+  if (!doAct({ a: 'cut', col })) {
+    if (isNight(s)) darkFlash(col);
+    else nope(cellEl);
+  }
+}
+
+function shakeFences(): void {
+  groundEl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(2px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 180 });
 }
 
 function tapAir(col: number): void {
@@ -360,7 +418,7 @@ function tapAir(col: number): void {
     doAct({ a: 'relight' });
     return;
   }
-  doAct({ a: 'air', col });
+  if (!doAct({ a: 'air', col })) nope(view.air[col]);
 }
 
 function tapSky(col: number): void {
@@ -368,20 +426,48 @@ function tapSky(col: number): void {
     addRef({ k: 'sky' });
     return;
   }
-  doAct({ a: 'sky', col });
+  if (!doAct({ a: 'sky', col }) && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    view.sky[col].animate([{ boxShadow: 'inset 0 0 0 8px rgba(255,255,255,0.06)' }, { boxShadow: 'inset 0 0 0 0 rgba(255,255,255,0)' }], { duration: 300 });
 }
 
 function tapQty(q: QtyKey): void {
+  if (s.test?.phase === 'arrange' && (q === 'food' || q === 'bark')) {
+    ui.carry = ui.carry === q ? null : q;
+    ui.qtyPicks = ui.carry ? [q] : [];
+    return;
+  }
   if (ui.mode === 'link') {
     if (q === 'food' || q === 'bark' || q === 'flint') addRef({ k: 'supply', q });
+    else {
+      const it = s.items.find((x) => x.tag === `qty:${q}`);
+      if (it) addRef({ k: 'item', id: it.id });
+    }
     return;
   }
   doAct({ a: 'qty', q });
 }
 
+function nearestItem(k: number): number {
+  if ((cells[k]?.id ?? -1) >= 0) return cells[k].id;
+  const r0 = Math.floor(k / C.PANEL_COLS), c0 = k % C.PANEL_COLS;
+  let best = -1, bd = 99;
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -3; dc <= 3; dc++) {
+      const r = r0 + dr, c = c0 + dc;
+      if (r < 0 || r >= C.PANEL_ROWS || c < 0 || c >= C.PANEL_COLS) continue;
+      const id = cells[r * C.PANEL_COLS + c]?.id ?? -1;
+      const d = Math.abs(dr) * 2 + Math.abs(dc);
+      if (id >= 0 && d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+  return best;
+}
+
 function tapMem(k: number): void {
-  const id = cells[k]?.id ?? -1;
-  if (id < 0) return;
+  const id = nearestItem(k);
+  if (id < 0) return nope(view.mem[k]);
   const it = s.items.find((x) => x.id === id);
   if (!it) return;
   if (ui.mode === 'link') {

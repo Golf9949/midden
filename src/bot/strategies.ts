@@ -307,7 +307,89 @@ export function greedyBot(seed: number): Bot {
   };
 }
 
+// ---------- naive: sees only what a player sees, links at random, judges by visible difference
+
+const STRANGE: number[] = [M.MARK, M.TAR, M.CHAR, M.SPROUT, M.FALLEN];
+export function naiveBot(seed: number): Bot {
+  const b = { rng: seed ^ 0x5151 };
+  const stage = { laid: 0, cuts: 0 };
+  return {
+    name: 'naive',
+    decide(s) {
+      if (rnd(b, 2) === 0) return null; // slower than the others
+      const t = s.test;
+      if (t) {
+        if (t.phase === 'fence') return { a: 'fence', col: 1 + rnd(b, 14) };
+        if (t.phase === 'arrange') {
+          const k = rnd(b, 6);
+          const cols = [t.test - 1, t.test, t.test + 1];
+          if (k < 2 && stage.laid < 4) {
+            stage.laid++;
+            return { a: 'lay', q: rnd(b, 2) ? 'bark' : 'food', col: cols[rnd(b, 3)] };
+          }
+          if (k === 2 && stage.cuts < 2) {
+            stage.cuts++;
+            return { a: 'cut', col: t.test + (rnd(b, 2) ? 2 : -2) };
+          }
+          if (k === 3) return { a: 'water', col: cols[rnd(b, 3)] };
+          stage.laid = 0;
+          stage.cuts = 0;
+          return { a: 'run' };
+        }
+        if (t.phase === 'cut') return { a: 'cutpatch', which: t.cutT ? 'ctrl' : 'test' };
+        if (t.phase === 'judge') {
+          const strange = (c: number) => {
+            const out: [number, number, number][] = [];
+            for (const x of [c - 1, c, c + 1]) for (let r = 0; r < C.PATCH_ROWS; r++) {
+              const m = s.g.sMat[idx(x, r)];
+              if (STRANGE.includes(m)) out.push([x, r, m]);
+            }
+            return out;
+          };
+          const inT = strange(t.test), inC = strange(t.ctrl).map((x) => x[2]);
+          const diff = inT.find((x) => !inC.includes(x[2]));
+          return diff ? { a: 'judge', same: false, col: diff[0], row: diff[1] } : { a: 'judge', same: true };
+        }
+        return null;
+      }
+      if (s.hyp) return { a: rnd(b, 4) === 0 ? 'adopt' : rnd(b, 3) ? 'test' : 'drop' } as Action;
+      if (s.pile) return rnd(b, 2) ? { a: 'waste', dest: 'fire', col: H } : { a: 'waste', dest: 'pit', col: 8 + rnd(b, 8) };
+      const h = hearth(s);
+      if (!h.lit && h.seen && s.supply.flint > 0 && s.supply.bark > 0) return { a: 'relight' };
+      // take whatever is visible in the cut
+      const c = s.cut;
+      if (c) {
+        const rows = cutRows(s);
+        for (let r = 0; r <= rows; r++) {
+          const m = s.g.sMat[idx(c.col, r)];
+          if (m === M.ROOT || m === M.BARK || m === M.FLINT || STRANGE.includes(m)) {
+            if ((m === M.TAR && ITEM(s, 'black')) || (m === M.CHAR && ITEM(s, 'coldwood')) || (m === M.SPROUT && ITEM(s, 'green'))) continue;
+            return { a: 'take', col: c.col, row: r };
+          }
+        }
+      }
+      if (isNight(s) && rnd(b, 6) === 0) return { a: 'sky', col: rnd(b, C.COLS) };
+      if (rnd(b, 25) === 0) return { a: 'qty', q: (['food', 'bark', 'band'] as QtyKey[])[rnd(b, 3)] };
+      const ents = s.items.filter((it) => it.kind !== 'person');
+      if (ents.length >= 2 && rnd(b, 12) === 0) {
+        const pickRef = (): Ref => {
+          const k = rnd(b, 4);
+          if (k <= 1) return { k: 'item', id: ents[rnd(b, ents.length)].id };
+          if (k === 2) return { k: 'supply', q: (['food', 'bark'] as const)[rnd(b, 2)] };
+          return { k: 'fire', col: H };
+        };
+        return { a: 'link', refs: [pickRef(), pickRef()] };
+      }
+      const usableVerb = s.items.find((it) => usable(it) && it.verb === 'glue');
+      if (s.cut && s.t - s.cut.opened < C.CUT_TIME + 6) return null;
+      const col = rnd(b, RIVER_COL);
+      return usableVerb && rnd(b, 2) ? { a: 'use', id: usableVerb.id, col } : { a: 'cut', col };
+    },
+  };
+}
+
 export const STRATEGIES: Record<string, (seed: number) => Bot> = {
+  naive: naiveBot,
   random: randomBot,
   careless: carelessBot,
   careful: carefulBot,

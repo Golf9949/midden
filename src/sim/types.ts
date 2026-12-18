@@ -83,6 +83,7 @@ export interface Person {
   busy: number; // ticks busy today
   fever: number; // tick fever began, -1 none
   died: number;
+  seat: number; // row in the memory panel, in order of first appearance; -1 not yet
 }
 
 export type ItemKind = 'person' | 'entry' | 'verb' | 'rite';
@@ -130,7 +131,8 @@ export type Ref =
 
 export interface Hyp {
   text: string;
-  key: string; // true-link key or ''
+  key: string; // the verb this belief points toward, or ''
+  real?: boolean; // whether the belief matches the rules
   tags: [string, string];
   refs: [Ref, Ref];
   items: number[];
@@ -239,4 +241,6 @@ export type Action =
   | { a: 'pin'; id: number }
   | { a: 'unpin'; id: number }
   | { a: 'break'; id: number }
-  | { a: 'relight' };
+  | { a: 'relight' }
+  | { a: 'lay'; q: 'bark' | 'food'; col: number }
+  | { a: 'water'; col: number };

@@ -23,68 +23,128 @@ export interface MemCell {
   id: number; // item id, -1 none
 }
 
-/** Lay the memory panel out as a fixed grid of cells. Pure: tests use it too. */
+/**
+ * Lay the memory panel out as a fixed grid. Each person who has appeared owns one row of forty cells,
+ * which is exactly the memory they carry: their name, what they hold, then room for what is spoken.
+ * A hungry person's row is half dark; a dead person's row goes dark. Pure: tests use it too.
+ */
 export function layoutMemory(s: State, sel = -1): MemCell[] {
   const W = C.PANEL_COLS;
-  const total = W * C.PANEL_ROWS;
-  const cap = capacity(s);
-  const cells: MemCell[] = [];
+  const R = C.PANEL_ROWS;
+  const grid: (MemCell | null)[] = new Array(W * R).fill(null);
+  const capOf: number[] = new Array(R).fill(0);
+  const seats = s.people.filter((p) => p.seat >= 0 && p.seat < R);
+  for (const p of seats) capOf[p.seat] = p.alive ? (s.hungry ? C.CAP_HUNGRY : C.CAP_PER_PERSON) : 0;
+  const totalCap = capacity(s);
   let usedCost = 0;
-  const blank = (): MemCell => ({ ch: ' ', cls: 'wrap', id: -1 });
-  // place a run of cells; never split a word across rows
-  const place = (run: MemCell[]) => {
-    const col = cells.length % W;
-    if (col + run.length > W && col !== 0 && run.length <= W) while (cells.length % W !== 0) cells.push(blank());
-    for (const c of run) cells.push(c);
-  };
-  const push = (it: Item, cls: string) => {
+  const cellsFor = (it: Item, cls: string): MemCell[][] => {
     let text = visible(it);
-    usedCost += cost(it);
     if (it.writing !== undefined) {
       const prog = 1 - (it.writing - s.t) / C.TEACH_TIME;
       text = text.slice(0, Math.max(1, Math.ceil(prog * text.length)));
       cls += ' writing';
     }
     const extra = it.id === sel ? ' sel' : '';
-    const lead: MemCell[] = [];
-    if (it.pinned && it.kind !== 'person') lead.push({ ch: 'o', cls: 'pin' + extra, id: it.id }, { ch: ' ', cls: 'gap' + extra, id: it.id });
-    else if (cells.length % W !== 0) lead.push({ ch: ' ', cls: 'gap' + extra, id: it.id });
-    const words = text.split(' ');
-    words.forEach((w, k) => {
-      const run: MemCell[] = k === 0 ? [...lead] : [{ ch: ' ', cls: cls + extra, id: it.id }];
-      for (const ch of w) run.push({ ch, cls: cls + extra, id: it.id });
-      if (k > 0 && (cells.length % W) + run.length > W) {
-        run.shift();
-        while (cells.length % W !== 0) cells.push(blank());
-      }
-      place(run);
-    });
+    const words = text.split(' ').map((w) => [...w].map((ch) => ({ ch, cls: cls + extra, id: it.id })));
+    if (it.pinned && it.kind !== 'person') words.unshift([{ ch: 'o', cls: 'pin' + extra, id: it.id }]);
+    return words;
   };
-  const people = s.items.filter((it) => it.kind === 'person').sort((a, b) => a.id - b.id);
-  const living = people.filter((it) => it.person !== undefined);
-  const ghosts = people.filter((it) => it.person === undefined);
-  living.forEach((p, n) => {
-    const per = s.people.find((q) => q.id === p.person);
-    let cls = n % 2 ? 'person alt' : 'person';
+  // write words into a row from column `at`, wrapping into `next` rows when allowed; returns the new cursor or null
+  const cursor = { row: 0, col: 0 };
+  const fits = (row: number, col: number, len: number, limit: number) => col + len <= limit;
+  const rowStart: number[] = new Array(R).fill(0);
+  const place = (words: MemCell[][], rows: number[], startCol: number, first: boolean, limit?: number): boolean => {
+    let ri = 0;
+    let col = startCol;
+    const id = words[0]?.[0]?.id ?? -1;
+    const gapCls = words[0]?.[0]?.cls.split(' ')[0] ?? 'gap';
+    const plan: [number, number, MemCell][] = [];
+    for (let k = 0; k < words.length; k++) {
+      const w = words[k];
+      const lead = (k === 0 && !first) || k > 0 ? 1 : 0;
+      while (ri < rows.length && !fits(rows[ri], col, w.length + (col === 0 ? 0 : lead), limit ?? capOf[rows[ri]])) {
+        // the end of a row that a word could not fit into is lost, not free
+        for (let c = col; c < capOf[rows[ri]]; c++) if (!grid[rows[ri] * W + c]) plan.push([rows[ri], c, { ch: ' ', cls: 'wrap', id: -1 }]);
+        ri++;
+        col = ri < rows.length ? rowStart[rows[ri]] : 0;
+      }
+      if (ri >= rows.length) return false;
+      if (col !== 0 && lead) {
+        if (k > 0) plan.push([rows[ri], col, { ch: ' ', cls: gapCls + ' gapin', id }]);
+        col++;
+      }
+      for (const c of w) plan.push([rows[ri], col++, c]);
+    }
+    for (const [r, c, cell] of plan) grid[r * W + c] = cell;
+    cursor.row = rows[ri];
+    cursor.col = col;
+    return true;
+  };
+  const pool: [Item, string][] = [];
+  const ends: number[] = new Array(R).fill(0);
+  const order = [...seats].sort((a, b) => a.seat - b.seat);
+  for (const p of order) {
+    const it = s.items.find((x) => x.kind === 'person' && x.person === p.id);
+    if (!it || !p.alive) continue;
+    usedCost += cost(it);
+    let cls = p.seat % 2 ? 'person alt' : 'person';
     if (s.hungry) cls += ' hungry';
-    if (per && per.fever >= 0) cls += ' fever';
-    push(p, cls);
-    for (const it of s.items.filter((x) => x.holder === p.person && x.kind !== 'person').sort((a, b) => a.id - b.id)) push(it, it.kind);
-  });
-  for (const g of ghosts) push(g, 'person ghost');
-  for (const kind of ['entry', 'verb', 'rite'] as const)
-    for (const it of s.items.filter((x) => x.kind === kind && x.holder < 0).sort((a, b) => a.id - b.id)) push(it, kind);
-  const over = usedCost > cap;
-  let free = Math.max(0, cap - usedCost);
-  const out: MemCell[] = [];
-  for (let k = 0; k < total; k++) {
-    const c = cells[k];
-    if (c) out.push(c.cls === 'wrap' ? { ch: ' ', cls: 'wrap', id: -1 } : { ...c, cls: c.cls + (over ? ' over' : '') });
-    else if (free > 0) {
-      out.push({ ch: '·', cls: 'free', id: -1 });
-      free--;
-    } else out.push({ ch: ' ', cls: 'dark', id: -1 });
+    if (p.fever >= 0) cls += ' fever';
+    place(cellsFor(it, cls), [p.seat], 0, true, W);
+    let col = cursor.col;
+    for (const h of s.items.filter((x) => x.holder === p.id && x.kind !== 'person').sort((a, b) => a.id - b.id)) {
+      usedCost += cost(h);
+      if (place(cellsFor(h, h.kind + ' held'), [p.seat], col, false)) col = cursor.col;
+      else pool.push([h, h.kind]);
+    }
+    ends[p.seat] = col;
+    rowStart[p.seat] = col === 0 ? 0 : col + 1;
   }
+  for (const it of s.items.filter((x) => x.kind === 'person' && x.person === undefined)) {
+    usedCost += cost(it);
+    pool.push([it, 'person ghost']);
+  }
+  for (const kind of ['entry', 'verb', 'rite'] as const)
+    for (const it of s.items.filter((x) => x.kind === kind && x.holder < 0).sort((a, b) => a.id - b.id)) {
+      usedCost += cost(it);
+      pool.push([it, kind]);
+    }
+  // spoken things fill the room left in the living rows, in seat order
+  const living = order.filter((p) => p.alive).map((p) => p.seat);
+  let ri = 0;
+  let col = living.length ? ends[living[0]] : 0;
+  const spill: [Item, string][] = [];
+  for (const [it, cls] of pool) {
+    const rows = living.slice(ri);
+    if (!rows.length || !place(cellsFor(it, cls), rows, col, col === 0)) {
+      spill.push([it, cls]);
+      continue;
+    }
+    ri = living.indexOf(cursor.row);
+    col = cursor.col;
+  }
+  // whatever does not fit shows in the dark, losing letters
+  let k = 0;
+  for (const [it] of spill) {
+    for (const w of cellsFor(it, it.kind + ' over')) {
+      while (k < W * R && grid[k]) k++;
+      for (const c of w) {
+        while (k < W * R && grid[k]) k++;
+        if (k < W * R) grid[k++] = c;
+      }
+      k++;
+    }
+  }
+  void totalCap;
+  void usedCost;
+  const out: MemCell[] = [];
+  for (let r = 0; r < R; r++)
+    for (let c = 0; c < W; c++) {
+      const cell = grid[r * W + c];
+      if (cell) out.push(cell);
+      else if (c < capOf[r]) out.push({ ch: '·', cls: 'free', id: -1 });
+      else out.push({ ch: ' ', cls: 'dark', id: -1 });
+    }
   return out;
 }
 
@@ -140,6 +200,7 @@ export interface UiMarks {
   mark: { col: number; row: number } | null;
   picks: { col: number; row: number }[];
   qtyPicks: string[];
+  pointing?: boolean;
 }
 
 export function render(s: State, v: View, ui: UiMarks): MemCell[] {
@@ -172,9 +233,15 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
       cls = 'pile' + (ui.pile ? ' sel' : '');
     }
     const f = s.fires.find((x) => x.col === c && (x.seen || x.kind === 'carried'));
-    if (f && f.lit) { ch = '*'; cls = 'fire'; }
+    if (f && f.lit) {
+      // a fire runs down where anyone can see it
+      const left = f.kind === 'hearth' ? s.supply.bark * C.HEARTH_BURN_EVERY + (f.fuelAt - s.t) : f.until - s.t;
+      ch = left > 60 ? '*' : left > 24 ? '+' : '·';
+      cls = 'fire' + (left > 60 ? '' : ' low');
+    }
     else if (f && f.kind === 'hearth' && f.seen) { ch = ','; cls = 'ember'; }
-    if (s.eyes.some((e) => e.col === c)) { ch = '..'; cls = 'eyes'; }
+    const eye = s.eyes.find((e) => e.col === c);
+    if (eye) { ch = '..'; cls = 'eyes' + ((eye.next - s.t) % C.EYES_STEP > C.EYES_STEP - 2 ? ' blink' : ''); }
     if (night && lit(c)) cls += ' lit';
     put(v.air[c], ch, cls);
   }
@@ -209,7 +276,7 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
       }
       if (r === 0 && g.heat[i] >= 2 && c !== RIVER_COL) cls += g.heat[i] >= 3 ? ' warm hot' : ' warm';
       if (inCut) cls += ' cutcol';
-      if (t && inPatch(c, t.test, r)) cls += ' fence-t' + (t.phase === 'run' ? ' running' : '');
+      if (t && inPatch(c, t.test, r)) cls += ' fence-t' + (t.phase === 'run' ? ' running' : '') + (ui.pointing ? ' point' : '');
       if (t && inPatch(c, t.ctrl, r)) cls += ' fence-c' + (t.phase === 'run' ? ' running' : '');
       if (ui.mark && ui.mark.col === c && ui.mark.row === r) cls += ' marked';
       if (ui.picks.some((p) => p.col === c && p.row === r)) cls += ' pick';

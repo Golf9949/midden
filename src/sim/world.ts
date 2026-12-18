@@ -118,7 +118,9 @@ export function genWorld(s: State): void {
   // the hearth and the bark pile beside it
   setCell(g, idx(H, 0), M.ASH, -C.DAY, { wet: 0 });
   for (const r of [1, 2]) setCell(g, idx(H, r), M.ASH, -C.DAY * 3, { wet: 0 });
-  for (const c of [H - 1, H + 1, H + 2]) {
+  const side = chance(s, 0.5) ? 1 : -1;
+  const pile = [H + side, H - side, H + side * (chance(s, 0.5) ? 2 : 3)];
+  for (const c of pile) {
     setCell(g, idx(c, 0), M.BARK, -C.DAY, { wet: 0 });
     for (const r of [1, 2]) if (g.mat[idx(c, r)] === M.BARK) setCell(g, idx(c, r), M.SOIL, -C.DAY * 3, { wet: 1 });
   }
@@ -285,9 +287,11 @@ export function stepSmell(s: State): void {
   const g = s.g;
   const src = new Array<number>(COLS).fill(0);
   for (let c = 0; c < RIVER_COL; c++) {
-    for (let r = 0; r <= C.ROT_SMELL_MAX_ROW; r++) {
+    for (let r = 0; r < C.ROWS_VISIBLE; r++) {
       const i = idx(c, r);
-      if (g.mat[i] === M.ROT && g.wet[i] >= 1 && s.t - g.born[i] > C.ROT_SMELL_AGE) src[c] += C.SMELL_SOURCE;
+      if (g.mat[i] !== M.ROT || g.wet[i] < 1 || s.t - g.born[i] <= C.ROT_SMELL_AGE) continue;
+      if (soilAbove(g, c, r) > C.ROT_SMELL_MAX_ROW) break; // under two rows of soil: no smell
+      src[c] += C.SMELL_SOURCE;
     }
   }
   const a = s.smell.map((v, c) => v * C.SMELL_KEEP + src[c]);

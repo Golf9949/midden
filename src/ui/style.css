@@ -128,8 +128,16 @@ body.dusk #sky {
 #air .ember {
   color: var(--warm1);
 }
+#air .fire.low {
+  text-shadow: none;
+  opacity: 0.75;
+}
+#air .eyes.blink {
+  color: transparent;
+}
 #air .eyes {
-  color: var(--eyes);
+  color: #e3b84f;
+  text-shadow: 0 0 4px rgba(227, 184, 79, 0.55);
   letter-spacing: -0.15em;
   font-size: calc(var(--cw) * 0.7);
 }
@@ -229,6 +237,10 @@ body.dusk #sky {
 #ground .fence-c {
   box-shadow: inset 0 0 0 1px rgba(185, 166, 142, 0.22);
 }
+#ground .point {
+  animation: shimmer 500ms infinite alternate;
+  box-shadow: inset 0 0 0 1px rgba(232, 214, 186, 0.8);
+}
 #ground .running {
   animation: shimmer 600ms infinite alternate;
 }
@@ -280,6 +292,8 @@ body.dusk #sky {
 
 /* quantities */
 #supply {
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+  mask-image: linear-gradient(to right, #000 88%, transparent);
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -363,6 +377,7 @@ body.dusk #sky {
 }
 #mem .fever {
   animation: fever 260ms infinite;
+  color: #d08a5a !important;
 }
 #mem .fresh {
   animation: fresh 400ms ease-out;
@@ -497,11 +512,19 @@ body.clay {
   --old: #8a6446;
 }
 body.clay #app {
-  filter: sepia(0.35) saturate(1.2) blur(0.3px);
+  filter: sepia(0.45) saturate(1.25) blur(0.5px);
 }
-body.clay .c {
+body.clay .c:not(.dark):not(.free) {
   font-weight: 400 !important;
   letter-spacing: 0.04em;
+  border-radius: 40%;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 -1px 0 rgba(255, 220, 180, 0.25);
+  background: radial-gradient(circle, rgba(110, 70, 40, 0.25), transparent 70%);
+}
+
+.clayed {
+  filter: sepia(0.6) saturate(1.4) hue-rotate(-12deg) blur(0.3px);
+  transition: filter 400ms;
 }
 
 #dev {

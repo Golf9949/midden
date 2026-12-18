@@ -1,5 +1,5 @@
 import { C, type QtyKey } from '../config/era1.ts';
-import { FALSE_VERB, HABIT, LINES, NOUN, RITE_LINES, VERB_NAME, vary } from '../text/era1.ts';
+import { FALSE_VERB, HABIT, LINES, NOUN, PLACE, RITE_ACT, VERB_NAME, vary } from '../text/era1.ts';
 import { hooks } from './hooks.ts';
 import {
   addEntry, appear, assign, describe, freePerson, freeSlotPerson, log, newItem, qtyValue, say, sink, strength, visible,
@@ -50,13 +50,30 @@ const has = (tags: string[], xs: string[]) => tags.some((t) => xs.includes(t));
 const pair = (tags: [string, string], a: string[], b: string[]) =>
   (a.includes(tags[0]) && b.includes(tags[1])) || (a.includes(tags[1]) && b.includes(tags[0]));
 
+// What each strange state is made of, read off the rules in world.ts:
+// tar is bark kept hot under soil; cold wood is the same, deeper; green is seeds in rot or ash kept wet under little soil.
+export const CAUSES: Record<string, string[]> = {
+  black: ['bark', 'fire', 'soil', 'ash'],
+  coldwood: ['bark', 'black', 'fire', 'soil', 'ash'],
+  green: ['rot', 'roots', 'ash', 'rain', 'river', 'soil'],
+};
+export const PRODUCT_VERB: Record<string, string> = { black: 'glue', coldwood: 'carry', green: 'sow' };
+
+/** The verb a link points toward: a strange state linked with anything. True only if the other half is one of its causes. */
+export function linkKey(tags: [string, string]): { key: string; real: boolean } {
+  if (pair(tags, ['cutbone'], ['night'])) return { key: 'count', real: true };
+  if (tags.includes('verb:count') && tags.some((t) => t.startsWith('qty:'))) return { key: 'tally', real: true };
+  for (const [prod, causes] of Object.entries(CAUSES)) {
+    const k = tags.indexOf(prod);
+    if (k < 0) continue;
+    const other = tags[1 - k];
+    return { key: PRODUCT_VERB[prod], real: causes.includes(other) };
+  }
+  return { key: '', real: false };
+}
 export function trueKey(tags: [string, string]): string {
-  if (pair(tags, ['black'], ['bark', 'coldwood'])) return 'glue';
-  if (pair(tags, ['coldwood'], ['fire', 'ash'])) return 'carry';
-  if (pair(tags, ['cutbone'], ['night'])) return 'count';
-  if (tags.includes('verb:count') && tags.some((t) => t.startsWith('qty:'))) return 'tally';
-  if (pair(tags, ['green'], ['rot', 'roots', 'ash'])) return 'sow';
-  return '';
+  const l = linkKey(tags);
+  return l.real ? l.key : '';
 }
 
 function relation(tags: string[]): string {
@@ -88,8 +105,9 @@ export function link(s: State, refs: [Ref, Ref]): void {
     }
   }
   for (const h of hooks()) if (h.link?.(s, refs[0], refs[1])) return;
-  const key = trueKey(tags);
-  log(s, 'link', { tags, key });
+  const lk = linkKey(tags);
+  const key = lk.key;
+  log(s, 'link', { tags, key, real: lk.real });
   if (key === 'count') {
     if (!s.items.some((it) => it.verb === 'count')) {
       const keeper = s.items.find((it) => it.tag === 'cutbone')?.holder ?? -1;
@@ -112,7 +130,7 @@ export function link(s: State, refs: [Ref, Ref]): void {
   }
   const names = [refName(s, refs[0]), refName(s, refs[1])];
   const text = `${names[0]} ${relation(tags)} ${names[1]}`;
-  s.hyp = { text, key, tags, refs, items };
+  s.hyp = { text, key, tags, refs, items, real: lk.real };
   s.fx.push({ t: s.t, k: 'hyp' });
 }
 
@@ -124,10 +142,10 @@ export function adopt(s: State): void {
   const h = s.hyp;
   if (!h) return;
   s.hyp = null;
-  const it = newItem(s, 'rite', h.text, 'rite', { rite: `adopt:${h.tags.join('+')}`, canon: h.text });
+  const it = newItem(s, 'rite', h.text, 'rite', { rite: `adopt:${h.tags.join('+')}@${riteCol(h)}`, canon: h.text });
   s.fx.push({ t: s.t, k: 'new', id: it.id });
   log(s, 'rite', { key: it.rite, adopted: true, truth: h.key });
-  say(s, vary(LINES.adopt, it.id));
+  say(s, `${vary(LINES.adopt, it.id)} ${riteDesc(it)}`);
 }
 
 export function startTest(s: State): void {
@@ -223,7 +241,7 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
     return;
   }
   const eff = EFFECT[h.key];
-  const real = eff !== undefined && patchHas(s, t.test, eff) && !patchHas(s, t.ctrl, eff);
+  const real = !!h.real && eff !== undefined && patchHas(s, t.test, eff) && !patchHas(s, t.ctrl, eff);
   const pointed =
     col !== undefined && row !== undefined && patchCols(t.test).includes(col) && row < C.PATCH_ROWS && s.g.mat[idx(col, row)] === eff;
   const truth = real && pointed;
@@ -237,11 +255,10 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
   }
 }
 
-function falseVerbName(s: State, h: Hyp): string {
+function falseVerbName(_s: State, h: Hyp): string {
   let n = 0;
   for (const ch of h.text) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  const noun = NOUN[h.tags[1]] ?? refName(s, h.refs[1]);
-  return `${FALSE_VERB[n % FALSE_VERB.length]} ${noun}`.slice(0, 20);
+  return FALSE_VERB[n % FALSE_VERB.length];
 }
 
 // ---------- verbs in use
@@ -288,7 +305,7 @@ export function placeFire(s: State, it: Item | undefined, col: number): void {
   s.fires = s.fires.filter((f) => !(f.kind === 'carried' && f.item === it.id));
   const len = it.truth ? carriedLength(it) : C.EYES_STEP;
   s.fires.push({ col, kind: 'carried', lit: true, until: s.t + len, fuelAt: 0, seen: true, fed: -1, item: it.id });
-  if (it.truth) say(s, vary(LINES.carried, s.t));
+  say(s, vary(LINES.carried, s.t));
 }
 
 // ---------- rites
@@ -304,8 +321,7 @@ export function habit(s: State, kind: 'dusk' | 'dawn', key: string, col: number)
   const def = HABIT[rk];
   if (!def) return;
   const it = newItem(s, 'rite', def.name, 'rite', { rite: rk, canon: def.name });
-  s.fx.push({ t: s.t, k: 'new', id: it.id });
-  log(s, 'rite', { key: rk, habit: true });
+  log(s, 'rite', { key: rk, habit: true, id: it.id });
   say(s, def.line);
   list.length = 0;
 }
@@ -321,23 +337,74 @@ export function riteRuns(s: State, it: Item): boolean {
   return it.lost === 0 || Math.floor(s.t / C.DAY) % 2 === 0;
 }
 
-/** Adopted beliefs cost labour and supplies every dawn. */
-export function dawnRites(s: State): void {
+// An adopted belief becomes something the band physically does, at a place.
+type RiteAct = 'bark' | 'root' | 'water' | 'vigil' | 'feed' | 'touch';
+export function riteAct(tags: string[]): RiteAct {
+  if (tags.some((t) => t === 'bark' || t === 'black' || t === 'coldwood')) return 'bark';
+  if (tags.some((t) => t === 'roots' || t === 'green' || t === 'rot')) return 'root';
+  if (tags.some((t) => t === 'rain' || t === 'river')) return 'water';
+  if (tags.some((t) => t === 'night' || t === 'sky' || t === 'eyes' || t === 'walker')) return 'vigil';
+  if (tags.some((t) => t === 'fire' || t === 'ash')) return 'feed';
+  return 'touch';
+}
+export function riteCol(h: Hyp): number {
+  const cell = h.refs.find((r) => r.k === 'cell');
+  if (cell && cell.k === 'cell') return cell.col;
+  if (h.refs.some((r) => r.k === 'fire')) return C.HEARTH_COL;
+  let n = 0;
+  for (const ch of h.text) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return 1 + (n % (RIVER_COL - 2));
+}
+export function placeName(col: number): string {
+  if (Math.abs(col - C.HEARTH_COL) <= 1) return PLACE.fire;
+  if (col >= RIVER_COL - 2) return PLACE.river;
+  if (col < C.HEARTH_COL) return PLACE.far;
+  return PLACE.mid;
+}
+
+/** Each dawn the band does what its adopted beliefs say. At dusk, the vigils and the feeding. */
+export function runRites(s: State, atDusk: boolean): void {
   for (const it of s.items) {
     if (it.kind !== 'rite' || !it.rite?.startsWith('adopt:') || !riteRuns(s, it)) continue;
+    const tags = it.rite.slice(6).split('@')[0].split('+');
+    const col = Number(it.rite.split('@')[1] ?? C.HEARTH_COL);
+    const act = riteAct(tags);
+    if ((act === 'vigil' || act === 'feed') !== atDusk) continue;
     const p = freePerson(s, 'rite');
-    if (p) assign(s, p, 'rite', p.home, C.RITE_LABOUR);
-    const tags = it.rite.slice(6).split('+');
-    if (tags.includes('bark') && s.supply.bark > 0) s.supply.bark--;
-    else if (tags.some((t) => t === 'roots' || t === 'green') && s.supply.food > 0) s.supply.food--;
-    else if (tags.includes('flint') && s.supply.flint > 0) s.supply.flint--;
+    if (!p) continue;
+    if (act === 'vigil') {
+      assign(s, p, 'rite', col, C.NIGHT);
+      continue;
+    }
+    assign(s, p, 'rite', col, C.RITE_LABOUR);
+    if (act === 'bark' && s.supply.bark > 0) {
+      s.supply.bark--;
+      pushDown(s, col, 1, M.BARK, { wet: 0 });
+    } else if (act === 'root' && s.supply.food > 0) {
+      s.supply.food--;
+      pushDown(s, col, 0, M.ROT, { wet: 1, seedy: chance(s, C.PILE_SEEDY) ? 1 : 0 });
+    } else if (act === 'water') {
+      for (let r = 0; r < 3; r++) s.g.wet[idx(col, r)] = C.WET_MAX;
+    } else if (act === 'feed' && s.supply.bark > 0) {
+      const h = s.fires.find((f) => f.kind === 'hearth');
+      if (h && h.lit) {
+        s.supply.bark--;
+        h.fuelAt += C.HEARTH_BURN_EVERY;
+        h.fed = s.t;
+      }
+    }
   }
+}
+export function dawnRites(s: State): void {
+  runRites(s, false);
 }
 
 export function riteDesc(it: Item): string {
   const def = it.rite ? HABIT[it.rite] : undefined;
   if (def) return def.line;
-  return vary(RITE_LINES, it.id);
+  const tags = (it.rite ?? '').slice(6).split('@')[0].split('+');
+  const col = Number((it.rite ?? '').split('@')[1] ?? C.HEARTH_COL);
+  return RITE_ACT[riteAct(tags)].replace('{place}', placeName(col));
 }
 
 export function breakRite(s: State, it: Item): void {
