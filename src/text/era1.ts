@@ -120,6 +120,7 @@ export const LINES = {
   planted: ['here the ground was first planted.'],
   digs: ['digs.'],
   card: ['the rest is still in the ground.'],
+  nothingToTry: ['nothing to try there. link a strange thing with what might make it.'],
 } as const;
 
 // Habit rites: the band turns a repeated choice into a rule.
@@ -265,6 +266,87 @@ export const NUDGE: Record<string, string> = {
   judge: 'the same, or not the same.',
   point: 'where is it different.',
 };
+
+// The question always on screen. One line, in the band's voice. Picked by ui/goal.ts from the state.
+export const GOAL = {
+  start: 'the ground is warm in one place. dig there.',
+  keep: 'someone made marks in this ground. keep what you find.',
+  byFire: 'dig beside the fire. the ground there is different.',
+  takeBlack: 'something black lies by the fire. keep it.',
+  black: 'something black lies by the fire. what makes it?',
+  deep: 'with a hafted tool the ground goes deeper. the deep ground is older.',
+  useGlue: 'make glue, then dig. the ground goes deeper.',
+  digDeep: 'now tap the ground. the cut goes deeper.',
+  coldwood: 'wood that forgot to burn. what holds the fire?',
+  green: 'green, where the scraps went. could food grow where we choose?',
+  scraps: 'the scraps go into the ground. watch what comes of them.',
+  sow: 'sow by the rot. then dig up what grows.',
+  night: 'the nights could be counted.',
+  // the first experiment, step by step
+  link: 'link black with what you think makes it.',
+  tapFirst: 'tap black. then tap what made it.',
+  tapSecond: 'now tap what made it. bark, the fire, or the dirt.',
+  tryIt: 'try it. fence two places.',
+  tryAgain: 'try it again, or let it go.',
+  fence: 'two places, side by side by the fire.',
+  fenceOther: 'now the other side of the fire.',
+  layBark: 'in one, lay bark (=) next to the fire.',
+  cover: 'cover the bark with dirt (.).',
+  coverOther: 'in the other, only dirt (.). next to the fire.',
+  wait: 'wait.',
+  waiting: 'the days pass.',
+  look: 'look in both.',
+  point: 'is one different? point at it.',
+  // any later test, briefly
+  tFence: 'fence two places. one to change, one to leave alone.',
+  tArrange: 'change one place. leave the other. then wait.',
+};
+
+// The answer after a test. Honest: whether it was proven, and why not.
+const PROVEN: Record<string, string> = {
+  black: 'it is true. bark, buried by the fire, turns black.',
+  coldwood: 'it is true. bark kept deep by the fire turns to wood that holds the fire.',
+  green: 'it is true. scraps kept wet send up green.',
+};
+const NONE_WHY: Record<string, string> = {
+  cold: 'neither place was warm enough. it needs the heat of the fire.',
+  noBark: 'there was no bark in either place to change.',
+  open: 'the bark lay in the open. it needs dirt over it.',
+  shallow: 'the bark was not deep enough, or not long enough.',
+  noSeed: 'there were no scraps in the ground to grow from.',
+  dry: 'the scraps dried out. they need to stay wet.',
+};
+const CAUSE_NOUN: Record<string, string> = {
+  heat: 'fire', cover: 'dirt', bark: 'bark', seed: 'scraps', wet: 'water', tar: 'black', rot: 'rot', bone: 'bone', stone: 'stone',
+};
+
+export function verdictLine(v: { reason: string; product: string; verb: string; other: string; cause: string; why: string; text: string }): string {
+  const thing = NOUN[v.product] ?? v.product;
+  const other = NOUN[v.other] ?? v.other;
+  const can = v.verb ? ` the band can ${v.verb} now.` : '';
+  switch (v.reason) {
+    case 'proven':
+      return `${PROVEN[v.product] ?? 'it is true.'}${can}`;
+    case 'confound':
+      return `it worked. but the ${CAUSE_NOUN[v.cause] ?? v.cause} was different too.${can}`;
+    case 'notCause':
+      return `${v.text}. the ${other} made no difference.`;
+    case 'none':
+      return `no ${thing} came. ${NONE_WHY[v.why] ?? ''}`.trim();
+    case 'both':
+      return v.product === 'black'
+        ? 'black came in both places. both had bark under dirt. change only one thing.'
+        : `${thing} came in both places. change only one thing.`;
+    case 'missed':
+      return `look again. one place has ${thing} that was not there before.`;
+    case 'wrongCell':
+      return `that was there before. look for what is new.`;
+    case 'causeSame':
+      return `${thing} came. but the ${CAUSE_NOUN[v.cause] ?? v.cause} was the same in both places. something else made it.`;
+    default:
+      return `the ${other} made no difference.`;
+  }
+}
 
 export function vary<T>(xs: readonly T[], n: number): T {
   return xs[((n % xs.length) + xs.length) % xs.length];

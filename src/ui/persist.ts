@@ -5,7 +5,11 @@ const KEY = 'midden:save';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 // index n migrates a version n save to version n + 1
-const MIGRATIONS: Migration[] = [(raw) => raw];
+const MIGRATIONS: Migration[] = [
+  (raw) => raw,
+  // v2: tests remember how many were judged and what the last one showed
+  (raw) => ({ ...raw, judged: raw.judged ?? 0, verdict: null }),
+];
 
 export function serialise(s: State): string {
   const out = { ...s, fx: [], log: s.log.slice(-400), inputs: s.inputs.slice(-5000) };

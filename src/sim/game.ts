@@ -16,7 +16,7 @@ import {
   stepMaterials, stepSmell, stepWet, surfaceRot,
 } from './world.ts';
 
-export const VERSION = 1;
+export const VERSION = 2;
 const H = C.HEARTH_COL;
 const phase = (t: number) => ((t % C.DAY) + C.DAY) % C.DAY;
 const dusk = C.DAY - C.NIGHT;
@@ -587,6 +587,7 @@ function lay(s: State, q: 'bark' | 'food' | 'soil', col: number): void {
   else if (q === 'bark') pushDown(s, col, 0, M.BARK, { wet: 0 });
   else pushDown(s, col, 0, M.ROT, { wet: 1, seedy: chance(s, C.LAY_SEEDY) ? 1 : 0 });
   if (Math.abs(col - t.test) <= 1) t.placed++;
+  (t.laid ??= []).push({ q, col });
   log(s, 'lay', { q, col });
 }
 

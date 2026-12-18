@@ -7,7 +7,8 @@ import { refName } from '../sim/hyp.ts';
 import { inGrace, visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
-import { ACT, LABEL, LINES, NAME, NUDGE } from '../text/era1.ts';
+import { ACT, GOAL, LABEL, LINES, NAME, NUDGE, verdictLine } from '../text/era1.ts';
+import { goal, type Goal } from './goal.ts';
 import { M } from '../sim/types.ts';
 import { load, save, storedStep, wipe } from './persist.ts';
 import { buildView, glyphOf, knowList, render, type MemCell, type UiMarks } from './view.ts';
@@ -37,7 +38,7 @@ let openRows = 5;
 const THIN = 5;
 function fit(): void {
   const h = window.visualViewport?.height ?? innerHeight;
-  const fixed = 44 + 44 + 34 + 44 + 58 + 14; // sky, air, speech, quantities, actions, borders and padding
+  const fixed = 44 + 44 + 34 + 44 + 58 + 14 + (simple ? 48 : 0); // sky, air, speech, quantities, actions, borders and padding
   const left = Math.max(200, h - fixed);
   const mh = Math.max(12, Math.min(17, Math.floor((left * 0.42) / C.PANEL_ROWS)));
   // the simple screen: two labels, and room for about two rows of what the band knows
@@ -118,6 +119,9 @@ function effects(): void {
       memEl.classList.add('breathe');
       if (alt) memEl.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.94)' }, { transform: 'scaleY(1)' }], { duration: 400, easing: 'ease-in-out' });
       setTimeout(() => memEl.classList.remove('breathe'), 500);
+    } else if (e.k === 'verdict' && s.verdict) {
+      verdictText = verdictLine(s.verdict);
+      verdictAt = performance.now();
     } else if (e.k === 'end') endSlice();
   }
   s.fx = [];
@@ -196,6 +200,8 @@ function showCard(): void {
 let lastItems: typeof s.items = [];
 function draw(): void {
   effects();
+  gl = simple ? goal(s, { mode: ui.mode, refs: ui.refs, carry: ui.carry, sel: ui.sel }) : null;
+  ui.beckonCells = gl ? gl.beckon.flatMap((b) => (b.k === 'cell' ? [{ col: b.col, row: b.row }] : [])) : [];
   if (simple) {
     const now = performance.now();
     ui.know = {
@@ -239,7 +245,8 @@ function draw(): void {
   }
   if (performance.now() > sayUntil) sayEl.classList.remove('on');
   drawActs();
-  nudge();
+  drawGoal();
+  if (!simple) nudge();
   if (dev.has('overlay')) {
     const d = document.getElementById('dev')!;
     d.hidden = false;
@@ -275,7 +282,8 @@ function drawActs(): void {
     specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'arrange') {
     // a palette of materials, not of outcomes: pick one up, put it where the finger says
-    const pal: [string, 'bark' | 'food' | 'water' | 'soil'][] = [['=', 'bark'], ['"', 'food'], ['≈', 'water'], ['.', 'soil']];
+    let pal: [string, 'bark' | 'food' | 'water' | 'soil'][] = [['=', 'bark'], ['"', 'food'], ['≈', 'water'], ['.', 'soil']];
+    if (gl?.lay) pal = pal.filter(([, k]) => k === 'bark' || k === 'soil');
     const laid = (t.placed ?? 0) > 0;
     for (const [g, k] of pal) specs.push([g, () => { ui.carry = ui.carry === k ? null : k; ui.qtyPicks = []; }, 'glyph' + (ui.carry === k ? ' on' : laid ? '' : ' beckon')]);
     specs.push([ACT.run, () => doAct({ a: 'run' }), laid ? 'beckon' : ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
@@ -320,6 +328,15 @@ function drawActs(): void {
       if (!usable(it) || it.verb === 'glue') continue;
       specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
     }
+  if (gl) {
+    // in the simple screen the goal line decides what breathes
+    const want = new Set(gl.beckon.flatMap((b) => (b.k === 'act' ? [b.label] : b.k === 'pal' ? [b.q === 'bark' ? '=' : '.'] : [])));
+    for (const sp of specs) {
+      const base = sp[2].split(' ').filter((c) => c && c !== 'beckon');
+      if (want.has(sp[0])) base.push('beckon');
+      sp[2] = base.join(' ');
+    }
+  }
   const sig = specs.map((x) => x[0] + x[2]).join('|');
   if (sig === actsSig) return;
   actsSig = sig;
@@ -405,6 +422,7 @@ function doAct(a: Action): boolean {
   }
   const ok = act(s, a);
   if (ok) lastProgress = performance.now();
+  if (ok && a.a !== 'note' && a.a !== 'judge' && performance.now() - verdictAt > 1500) verdictText = '';
   persist();
   return ok;
 }
@@ -440,7 +458,8 @@ function tapGround(col: number, row: number, frac: number): void {
   }
   if (t && t.phase !== 'arrange') {
     if (t.phase === 'fence') {
-      if (!doAct({ a: 'fence', col })) shakeFences();
+      if (gl?.fence && !gl.fence.includes(col)) shakeFences();
+      else if (!doAct({ a: 'fence', col })) shakeFences();
     } else if (t.phase === 'cut' || t.phase === 'judge') {
       const inT = Math.abs(col - t.test) <= 1 && row < C.PATCH_ROWS;
       const inC = Math.abs(col - t.ctrl) <= 1 && row < C.PATCH_ROWS;
@@ -454,6 +473,10 @@ function tapGround(col: number, row: number, frac: number): void {
     } else nope(cellEl);
     return;
   }
+  if (t && ui.carry && gl?.lay && !gl.lay.some((x) => x.q === ui.carry && x.col === col)) {
+    nope(cellEl); // the first experiment: one thing at a time, where the line says
+    return;
+  }
   if (t && ui.carry) {
     // building the experiment by hand: what was picked up goes where the finger says
     const ok = ui.carry === 'water' ? doAct({ a: 'water', col }) : doAct({ a: 'lay', q: ui.carry, col });
@@ -461,7 +484,7 @@ function tapGround(col: number, row: number, frac: number): void {
     if (!ok) nope(cellEl);
     return;
   }
-  if (t && col === RIVER_COL) {
+  if (t && col === RIVER_COL && !gl?.lay) {
     ui.carry = 'water';
     ui.qtyPicks = [];
     return;
@@ -646,7 +669,33 @@ let marksTurn = 0;
 
 /** Chips that should breathe: none yet; the goal line decides later. */
 function knowBeckon(): number[] {
-  return [];
+  if (!gl) return [];
+  const tags = gl.beckon.flatMap((b) => (b.k === 'chip' ? [b.tag] : []));
+  return s.items.filter((it) => tags.includes(it.kind === 'verb' ? `verb:${it.verb}` : it.tag)).map((it) => it.id);
+}
+
+// ---------- the goal line
+
+const goalEl = document.getElementById('goal')!;
+let gl: Goal | null = null;
+let verdictText = '';
+let verdictAt = 0;
+
+function drawGoal(): void {
+  if (!gl) {
+    goalEl.hidden = true;
+    return;
+  }
+  const verdict = !!verdictText;
+  const text = verdict ? verdictText : GOAL[gl.key];
+  if (goalEl.textContent !== text) {
+    goalEl.textContent = text;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) goalEl.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 500 });
+  }
+  goalEl.classList.toggle('verdict', verdict);
+  goalEl.classList.toggle('ok', verdict && !!s.verdict?.ok);
+  // quantities the line points at
+  document.querySelectorAll<HTMLElement>('#supply .q').forEach((e) => e.classList.toggle('beckon', gl!.beckon.some((b) => b.k === 'qty' && b.q === e.dataset.q)));
 }
 
 function tapKnow(key: string): void {
@@ -666,6 +715,7 @@ function tapKnow(key: string): void {
     if (usable(it)) {
       ui.mode = 'verb';
       ui.sel = id;
+      if (performance.now() - verdictAt > 1500) verdictText = '';
     }
   }
   draw();

@@ -204,6 +204,7 @@ export interface UiMarks {
   qtyPicks: string[];
   pointing?: boolean;
   know?: KnowUi;
+  beckonCells?: { col: number; row: number }[];
 }
 
 export function render(s: State, v: View, ui: UiMarks): MemCell[] {
@@ -296,6 +297,7 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
       if (s.cuts === 0 && r === 0 && c === C.HEARTH_COL) cls += ' beckon';
       if (inCut && TAKEABLE.includes(g.mat[i]) && !known(s, g.mat[i])) cls += ' beckon';
       if (t && t.phase === 'cut' && ((inPatch(c, t.test, r) && !t.cutT) || (inPatch(c, t.ctrl, r) && !t.cutC))) cls += ' beckon';
+      if (ui.beckonCells?.some((b) => b.col === c && b.row === r) && !cls.includes('beckon')) cls += ' beckon';
       if (inCut) cls += ' cutcol';
       if (t && inPatch(c, t.test, r)) cls += ' fence-t' + (t.phase === 'run' ? ' running' : '') + (ui.pointing ? ' point' : '');
       if (t && inPatch(c, t.ctrl, r)) cls += ' fence-c' + (t.phase === 'run' ? ' running' : '');
@@ -368,7 +370,7 @@ function renderSupply(s: State, el: HTMLElement, ui: UiMarks): void {
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   el.textContent = '';
-  if (!C.FULL_MIND) {
+  if (!C.FULL_MIND && keys.length) {
     const l = document.createElement('span');
     l.className = 'label';
     l.textContent = LABEL.have;

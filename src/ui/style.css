@@ -726,3 +726,28 @@ body.simple #know {
   height: auto;
   min-height: var(--kh, 104px);
 }
+
+/* the question, always on screen */
+#goal {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #e6d3b4;
+  background: #17130f;
+  border-bottom: 1px solid var(--faint);
+}
+#goal.verdict {
+  color: #d9b89a;
+  background: #1f1712;
+}
+#goal.verdict.ok {
+  color: #f0dcae;
+  background: #231c10;
+}
+#goal[hidden] {
+  display: none;
+}

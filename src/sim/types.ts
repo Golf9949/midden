@@ -156,6 +156,22 @@ export interface Test {
   snap?: number[]; // every patch cell's material when the wait began: test patch then control
   pt?: Record<string, number>; // causes measured in the test patch when the wait began
   pc?: Record<string, number>; // ... and in the control
+  p0t?: Record<string, number>; // causes in the test patch when the fences went up
+  p0c?: Record<string, number>; // ... and in the control
+  laid?: { q: string; col: number }[]; // what the hands put down while arranging
+}
+
+/** What a judged test showed, in plain terms. */
+export interface Verdict {
+  ok: boolean;
+  reason: string; // proven, confound, notCause, none, both, missed, wrongCell, causeSame, practice
+  product: string; // black, coldwood, green, or ''
+  verb: string; // the verb's name when one was earned
+  other: string; // the tag the belief named besides the product
+  cause: string; // the measured cause that matters for the reason (heat, cover, bark, ...)
+  why: string; // for 'none': cold, noBark, open, shallow, noSeed, dry
+  text: string; // the belief as said
+  t: number;
 }
 
 export interface Cut {
@@ -211,6 +227,8 @@ export interface State {
   campSmellSince: number;
   ended: number; // tick the slice ended, -1 not
   nextId: number;
+  verdict?: Verdict | null; // the last judged test
+  judged?: number; // how many tests have been judged
   log: LogEv[];
   fx: LogEv[]; // transient: drained by the UI
   inputs: [number, Action][];

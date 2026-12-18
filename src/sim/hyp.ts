@@ -5,7 +5,7 @@ import {
   addEntry, appear, assign, describe, freePerson, freeSlotPerson, inGrace, log, newItem, qtyValue, say, sink, strength, visible,
 } from './mind.ts';
 import { chance } from './rng.ts';
-import { M, type Hyp, type Item, type Ref, type State } from './types.ts';
+import { M, type Hyp, type Item, type Ref, type State, type Verdict } from './types.ts';
 import { idx, isLand, pushDown, RIVER_COL } from './world.ts';
 
 export const isNight = (s: State): boolean => s.t % C.DAY >= C.DAY - C.NIGHT;
@@ -120,6 +120,11 @@ export function link(s: State, refs: [Ref, Ref]): void {
   void trueKey;
   const key = lk.key;
   log(s, 'link', { tags, key, real: lk.real });
+  if (!key && !C.FULL_MIND) {
+    // in this slice only a strange thing is worth trying: practices are off
+    say(s, vary(LINES.nothingToTry, s.t));
+    return;
+  }
   if (key === 'count' || key === 'tally') touch();
   if (key === 'count') {
     if (!s.items.some((it) => it.verb === 'count')) {
@@ -200,6 +205,9 @@ export function fence(s: State, col: number): void {
   t.ctrl = col;
   t.phase = 'arrange';
   t.since = s.t;
+  t.p0t = measure(s, t.test, s.t);
+  t.p0c = measure(s, t.ctrl, s.t);
+  t.laid = [];
 }
 
 export function arrange(s: State, what: 'bark' | 'scraps' | 'water' | 'cover'): void {
@@ -247,10 +255,19 @@ export function run(s: State): void {
 export function measure(s: State, c: number, since: number): Record<string, number> {
   const g = s.g;
   const m = { bark: 0, tar: 0, heat: 0, cover: 0, seed: 0, wet: 0, rot: 0, bone: 0, stone: 0 };
+  // materials are counted down to the push floor: laying pushes a column down, and what is pushed has not left the patch
   for (const x of patchCols(c))
-    for (let r = 0; r < C.PATCH_ROWS; r++) {
+    for (let r = 0; r <= C.PUSH_FLOOR; r++) {
       const i = idx(x, r);
       const mat = g.mat[i];
+      if (r >= C.PATCH_ROWS) {
+        if (mat === M.BARK) m.bark++;
+        if (mat === M.ROT) m.rot++;
+        if (mat === M.BONE) m.bone++;
+        if (mat === M.STONE) m.stone++;
+        if (mat === M.TAR) m.tar++;
+        continue;
+      }
       if (mat === M.BARK) m.bark++;
       if (mat === M.ROT) m.rot++;
       if (mat === M.BONE) m.bone++;
@@ -284,17 +301,17 @@ export function cutPatch(s: State, which: 'test' | 'ctrl'): void {
 }
 
 
+// Things in the ground are compared by what changed after the fences went up: what the hands did, not what lay there.
+// Heat and wet are conditions, compared as they are; cover is already counted from the fences.
+const FOUND_CAUSES = ['bark', 'rot', 'bone', 'stone', 'tar', 'seed'];
+
 export function judge(s: State, same: boolean, col?: number, row?: number): void {
   const t = s.test;
   if (!t || t.phase !== 'judge') return;
   s.test = null;
+  s.judged = (s.judged ?? 0) + 1;
   const h = t.hyp;
   log(s, 'judge', { same, key: h.key });
-  if (same) {
-    s.fx.push({ t: s.t, k: 'struck', text: h.text, cols: [...patchCols(t.test), ...patchCols(t.ctrl)] });
-    say(s, vary(LINES.same, s.t));
-    return;
-  }
   const eff = PRODUCT_MAT[h.key];
   const pre = new Set(t.pre ?? []);
   const fresh = (c: number) => {
@@ -303,28 +320,79 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
     return out;
   };
   const pt = t.pt ?? {}, pc = t.pc ?? {};
-  const differs = (k: string) => (pt[k] ?? 0) > (pc[k] ?? 0);
-  const formed = eff !== undefined && fresh(t.test).length > 0 && fresh(t.ctrl).length === 0;
-  const pointed = col !== undefined && row !== undefined && fresh(t.test).includes(idx(col, row));
+  const p0t = t.p0t ?? {}, p0c = t.p0c ?? {};
+  const differs = (k: string) =>
+    FOUND_CAUSES.includes(k) && t.p0t
+      ? Math.max(0, (pt[k] ?? 0) - (p0t[k] ?? 0)) > Math.max(0, (pc[k] ?? 0) - (p0c[k] ?? 0)) // only what was added
+      : (pt[k] ?? 0) > (pc[k] ?? 0);
+  const freshT = eff !== undefined ? fresh(t.test) : [];
+  const freshC = eff !== undefined ? fresh(t.ctrl) : [];
+  const formed = freshT.length > 0 && freshC.length === 0;
+  const pointed = !same && col !== undefined && row !== undefined && freshT.includes(idx(col, row));
   // a practice needs a real difference: the pointed cell changed in the wait and is not what the control has there
   const at = (c: number, x: number, r: number) => (x - c + 1) * C.PATCH_ROWS + r;
   const snapT = (x: number, r: number) => t.snap?.[at(t.test, x, r)];
   const ctrlNow = (x: number, r: number) => s.g.mat[idx(x - t.test + t.ctrl, r)];
   const changed =
-    col !== undefined && row !== undefined && patchCols(t.test).includes(col) && row < C.PATCH_ROWS &&
+    !same && col !== undefined && row !== undefined && patchCols(t.test).includes(col) && row < C.PATCH_ROWS &&
     s.g.mat[idx(col, row)] !== snapT(col, row) && s.g.mat[idx(col, row)] !== ctrlNow(col, row);
   const truth = h.key ? !!h.real && !!h.cause && differs(h.cause) && formed && pointed : changed;
-  let name = h.key && VERB_NAME[h.key] ? VERB_NAME[h.key] : falseVerbName(s, h);
   // everything else that differed between the patches sticks to the word: muddier knowledge is longer to keep
-  const prod = Object.keys(PRODUCT_VERB).find((p) => PRODUCT_VERB[p] === h.key);
+  const prod = Object.keys(PRODUCT_VERB).find((p) => PRODUCT_VERB[p] === h.key) ?? '';
   const own = prod ? [...new Set(Object.values(CAUSES[prod]))] : [];
   const extra = own.filter((k) => k !== h.cause && differs(k));
+  const v = verdictOf(s, h, prod, { same, truth, formed, pointed, freshT: freshT.length, freshC: freshC.length, extra, differs, pt, pc });
+  s.verdict = v;
+  s.fx.push({ t: s.t, k: 'verdict' });
+  const honest = !C.FULL_MIND;
+  if (same && (!honest || !truth)) {
+    s.fx.push({ t: s.t, k: 'struck', text: h.text, cols: [...patchCols(t.test), ...patchCols(t.ctrl)] });
+    if (!honest) say(s, vary(LINES.same, s.t));
+    else s.hyp = h; // try again, no penalty
+    return;
+  }
+  if (honest && !truth) {
+    s.hyp = h; // the belief stays in hand: try again, no penalty
+    return;
+  }
+  let name = h.key && VERB_NAME[h.key] ? VERB_NAME[h.key] : falseVerbName(s, h);
   if (extra.length) name = `${name} ${CAUSE_WORD[extra[0]]}`;
   const verb = giveVerb(s, h.key || `act:${riteAct(h.tags)}`, name, truth, t.by);
   verb.canon = name;
+  v.verb = name;
   if (!h.key && !truth) verb.verb = 'act:touch';
-  say(s, vary(LINES.notSame, s.t));
+  if (!honest) say(s, vary(LINES.notSame, s.t));
   if (h.key === 'sow' && truth) log(s, 'sowverb');
+}
+
+/** Why a test came out as it did, from what was measured. Pure apart from reading the ground. */
+function verdictOf(
+  s: State, h: Hyp, prod: string,
+  o: { same: boolean; truth: boolean; formed: boolean; pointed: boolean; freshT: number; freshC: number; extra: string[]; differs: (k: string) => boolean; pt: Record<string, number>; pc: Record<string, number> },
+): Verdict {
+  const other = h.tags.find((x) => x !== prod) ?? '';
+  const v: Verdict = { ok: o.truth, reason: '', product: prod, verb: '', other, cause: '', why: '', text: h.text, t: s.t };
+  if (!h.key) v.reason = 'practice';
+  else if (!h.real || !h.cause) v.reason = 'notCause';
+  else if (!o.freshT && !o.freshC) {
+    v.reason = 'none';
+    const heat = Math.max(o.pt.heat ?? 0, o.pc.heat ?? 0);
+    const bark = (o.pt.bark ?? 0) + (o.pc.bark ?? 0) + (o.pt.tar ?? 0);
+    if (prod === 'green') v.why = (o.pt.seed ?? 0) + (o.pc.seed ?? 0) === 0 ? 'noSeed' : 'dry';
+    else if (heat < 2) v.why = 'cold';
+    else if (!bark) v.why = 'noBark';
+    else v.why = prod === 'coldwood' ? 'shallow' : 'open';
+  } else if (o.freshC) v.reason = 'both';
+  else if (o.same) v.reason = 'missed';
+  else if (!o.pointed) v.reason = 'wrongCell';
+  else if (!o.differs(h.cause)) {
+    v.reason = 'causeSame';
+    v.cause = h.cause;
+  } else if (o.extra.length) {
+    v.reason = 'confound';
+    v.cause = o.extra[0];
+  } else v.reason = 'proven';
+  return v;
 }
 
 /** A belief about nothing strange becomes a practice named for what it does. */

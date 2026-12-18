@@ -63,6 +63,8 @@ The owner wants the first minutes to feel like **curiosity and satisfaction, wit
 
 ## 3. The approved plan: a curiosity-first slice (all five points)
 
+**Status (all five built and deployed; awaiting the owner's playtest):** §3.1 `C.DANGER`, §3.5 `C.FULL_MIND`, §3.2 and §3.3 `ui/goal.ts`, §3.4 `Verdict` in `sim/hyp.ts` and `verdictLine()` in `text/era1.ts`. See the last section of `docs/decisions.md`.
+
 The owner approved all five. Together they knowingly depart from the original brief, which demanded no tutorial, no goals, no labels, permanent danger, and never revealing whether a belief is false. Keep the old systems in the code behind config switches (they may return in later eras). Turn them off for this slice. Don't delete them.
 
 ### 3.1 No survival pressure

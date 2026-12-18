@@ -48,3 +48,19 @@ describe('the river gives back', () => {
 function C_MEAL(): number {
   return 81;
 }
+
+describe('save migration', () => {
+  it('a version one save loads as version two', async () => {
+    const { deserialise, serialise } = await import('../src/ui/persist.ts');
+    const { createGame, VERSION } = await import('../src/sim/game.ts');
+    const s = createGame(3);
+    const raw = JSON.parse(serialise(s));
+    delete raw.judged;
+    delete raw.verdict;
+    raw.v = 1;
+    const back = deserialise(JSON.stringify(raw))!;
+    expect(back.v).toBe(VERSION);
+    expect(back.judged).toBe(0);
+    expect(back.verdict).toBeNull();
+  });
+});
