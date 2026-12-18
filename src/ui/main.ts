@@ -7,7 +7,7 @@ import { refName } from '../sim/hyp.ts';
 import { inGrace, visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
-import { ACT, LINES } from '../text/era1.ts';
+import { ACT, LINES, NUDGE } from '../text/era1.ts';
 import { load, save, storedStep, wipe } from './persist.ts';
 import { buildView, glyphOf, render, type MemCell, type UiMarks } from './view.ts';
 
@@ -78,6 +78,7 @@ function effects(): void {
   for (const e of s.fx) {
     if (e.k === 'say') speak(String(e.text));
     else if (e.k === 'new') {
+      lastProgress = performance.now();
       if (alt && s.cut) {
         for (let r = 0; r < view.ground.length; r++) {
           const c = view.ground[r][s.cut.col];
@@ -220,6 +221,7 @@ function draw(): void {
   }
   if (performance.now() > sayUntil) sayEl.classList.remove('on');
   drawActs();
+  nudge();
   if (dev.has('overlay')) {
     const d = document.getElementById('dev')!;
     d.hidden = false;
@@ -248,30 +250,34 @@ function drawActs(): void {
   const specs: [string, () => void, string][] = [];
   const t = s.test;
   if (s.hyp) {
-    specs.push([ACT.adopt, () => doAct({ a: 'adopt' }), ''], [ACT.test, () => doAct({ a: 'test' }), ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
+    specs.push([ACT.adopt, () => doAct({ a: 'adopt' }), ''], [ACT.test, () => doAct({ a: 'test' }), 'beckon'], [ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'fence') {
     specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'arrange') {
     // a palette of materials, not of outcomes: pick one up, put it where the finger says
     const pal: [string, 'bark' | 'food' | 'water' | 'soil'][] = [['=', 'bark'], ['"', 'food'], ['≈', 'water'], ['.', 'soil']];
-    for (const [g, k] of pal) specs.push([g, () => { ui.carry = ui.carry === k ? null : k; ui.qtyPicks = []; }, 'glyph' + (ui.carry === k ? ' on' : '')]);
-    specs.push([ACT.run, () => doAct({ a: 'run' }), ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
+    const laid = (t.placed ?? 0) > 0;
+    for (const [g, k] of pal) specs.push([g, () => { ui.carry = ui.carry === k ? null : k; ui.qtyPicks = []; }, 'glyph' + (ui.carry === k ? ' on' : laid ? '' : ' beckon')]);
+    specs.push([ACT.run, () => doAct({ a: 'run' }), laid ? 'beckon' : ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'cut') {
     specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'judge') {
-    specs.push([ACT.same, () => doAct({ a: 'judge', same: true }), '']);
+    specs.push([ACT.same, () => doAct({ a: 'judge', same: true }), 'beckon']);
     specs.push([
       ACT.notSame,
       () => {
         if (ui.mark) doAct({ a: 'judge', same: false, col: ui.mark.col, row: ui.mark.row });
         else ui.pointing = !ui.pointing;
       },
-      ui.pointing ? 'on' : '',
+      ui.pointing ? 'on' : 'beckon',
     ]);
   } else if (!t) {
     if (ui.mode === 'pile') specs.push([ACT.bury, () => { ui.bury = !ui.bury; }, ui.bury ? 'on' : '']);
-    const entries = s.items.filter((it) => it.kind === 'entry').length;
-    if (entries >= 2) specs.push([ACT.link, () => toggleLink(), ui.mode === 'link' ? 'on' : '']);
+    const strange = s.items.some((it) => it.kind === 'entry' && ['black', 'coldwood', 'green'].includes(it.tag));
+    const entries = s.items.filter((it) => it.kind === 'entry' && it.tag !== 'marks').length;
+    const linked = s.log.some((e) => e.k === 'link');
+    if (strange || (!inGrace(s) && entries >= 2))
+      specs.push([ACT.link, () => toggleLink(), ui.mode === 'link' ? 'on' : linked ? '' : 'beckon']);
     for (const it of s.items) {
       if (!usable(it)) continue;
       specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
@@ -337,12 +343,44 @@ function addRef(r: Ref): void {
   }
 }
 
+let lastProgress = performance.now();
+const nudged: Record<string, number> = {};
+
+/** What the player is facing right now, for a nudge. */
+function situation(): string {
+  const t = s.test;
+  if (t) return t.phase === 'fence' ? 'fence' : t.phase === 'arrange' ? 'arrange' : t.phase === 'cut' ? 'look' : t.phase === 'judge' ? (ui.pointing ? 'point' : 'judge') : '';
+  if (s.hyp) return 'hyp';
+  if (ui.mode === 'link') return ui.refs.length ? 'linking' : '';
+  if (ui.mode === 'pile') return 'holding';
+  if (s.pile) return 'pile';
+  const h = hearth(s);
+  if (!h.lit && h.seen) return 'out';
+  if (h.lit && h.seen && s.supply.bark * C.HEARTH_BURN_EVERY + h.fuelAt - s.t < 60 && s.supply.bark > 0) return 'fire';
+  if (s.cuts === 0) return 'start';
+  if (document.querySelector('#ground .beckon')) return 'take';
+  if (s.items.some((it) => ['black', 'coldwood', 'green'].includes(it.tag)) && !s.log.some((e) => e.k === 'link')) return 'link';
+  if (s.supply.food <= C.MEAL_FOOD) return 'food';
+  return 'dig';
+}
+
+function nudge(): void {
+  const now = performance.now();
+  if (now - lastProgress < 15000 || s.still > 0) return;
+  const k = situation();
+  if (!k || now - (nudged[k] ?? -1e9) < 45000) return;
+  nudged[k] = now;
+  lastProgress = now;
+  speak(NUDGE[k]);
+}
+
 function doAct(a: Action): boolean {
   if (a.a === 'judge') {
     ui.mark = null;
     ui.pointing = false;
   }
   const ok = act(s, a);
+  if (ok) lastProgress = performance.now();
   persist();
   return ok;
 }

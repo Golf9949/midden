@@ -625,12 +625,13 @@ export function act(s: State, a: Action): boolean {
       break;
     case 'sky':
       if (hooks().some((h) => h.sky?.(s, a.col))) break;
+      if (inGrace(s)) break;
       if (isNight(s)) addEntry(s, 'night');
       else if (raining(s)) addEntry(s, 'rain');
       break;
     case 'air': {
       const h = hearth(s);
-      if (s.eyes.some((e) => Math.abs(e.col - a.col) <= 1)) addEntry(s, 'eyes');
+      if (s.eyes.some((e) => Math.abs(e.col - a.col) <= 1) && !inGrace(s)) addEntry(s, 'eyes');
       else if (Math.abs(a.col - H) <= 1 && !h.lit && h.seen) relight(s);
       else if (a.col === H && h.lit && s.supply.bark > 0) {
         // a bark on the fire: it flares and lasts longer
@@ -639,10 +640,11 @@ export function act(s: State, a: Action): boolean {
         h.fuelAt += C.HEARTH_BURN_EVERY;
         s.fx.push({ t: s.t, k: 'flare', col: H });
       }
-      else if (s.smell[a.col] > C.SMELL_SHOW) addEntry(s, 'stink');
+      else if (s.smell[a.col] > C.SMELL_SHOW && !inGrace(s)) addEntry(s, 'stink');
       break;
     }
     case 'qty': {
+      if (inGrace(s)) break;
       const have = s.items.find((it) => it.tag === `qty:${a.q}`);
       if (have) noteItem(s, have);
       else addEntry(s, `qty:${a.q}`, '', {});

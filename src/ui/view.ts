@@ -18,6 +18,13 @@ export function glyphOf(mat: number, ch: number): string {
 }
 
 
+const TAKEABLE: number[] = [M.ROOT, M.BARK, M.FLINT, M.MARK, M.TAR, M.CHAR, M.SPROUT, M.FALLEN];
+const KNOWN: Record<number, string> = { [M.TAR]: 'black', [M.CHAR]: 'coldwood', [M.SPROUT]: 'green' };
+function known(s: State, mat: number): boolean {
+  const tag = KNOWN[mat];
+  return !!tag && s.items.some((it) => it.tag === tag);
+}
+
 export interface MemCell {
   ch: string;
   cls: string;
@@ -198,16 +205,16 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
     }
     if (s.pile && (c === H + 1 || c === H + 2)) {
       ch = c === H + 1 ? '%' : '¦';
-      cls = 'pile' + (ui.pile ? ' sel' : '');
+      cls = 'pile' + (ui.pile ? ' sel' : ' beckon');
     }
     const f = s.fires.find((x) => x.col === c && (x.seen || x.kind === 'carried'));
     if (f && f.lit) {
       // a fire runs down where anyone can see it
       const left = f.kind === 'hearth' ? s.supply.bark * C.HEARTH_BURN_EVERY + (f.fuelAt - s.t) : f.until - s.t;
       ch = left > 60 ? '*' : left > 24 ? '+' : '·';
-      cls = 'fire' + (left > 60 ? '' : ' low');
+      cls = 'fire' + (left > 60 ? '' : ' low beckon');
     }
-    else if (f && f.kind === 'hearth' && f.seen) { ch = ','; cls = 'ember'; }
+    else if (f && f.kind === 'hearth' && f.seen) { ch = ','; cls = 'ember beckon'; }
     const eye = s.eyes.find((e) => e.col === c);
     if (eye) { ch = '..'; cls = 'eyes' + ((eye.next - s.t) % C.EYES_STEP > C.EYES_STEP - 2 ? ' blink' : ''); }
     if (night && lit(c)) cls += ' lit';
@@ -246,6 +253,10 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
         }
       }
       if (r === 0 && g.heat[i] >= 2 && c !== RIVER_COL) cls += g.heat[i] >= 3 ? ' warm hot' : ' warm';
+      // what can be acted on right now, gently
+      if (s.cuts === 0 && r === 0 && c === C.HEARTH_COL) cls += ' beckon';
+      if (inCut && TAKEABLE.includes(g.mat[i]) && !known(s, g.mat[i])) cls += ' beckon';
+      if (t && t.phase === 'cut' && ((inPatch(c, t.test, r) && !t.cutT) || (inPatch(c, t.ctrl, r) && !t.cutC))) cls += ' beckon';
       if (inCut) cls += ' cutcol';
       if (t && inPatch(c, t.test, r)) cls += ' fence-t' + (t.phase === 'run' ? ' running' : '') + (ui.pointing ? ' point' : '');
       if (t && inPatch(c, t.ctrl, r)) cls += ' fence-c' + (t.phase === 'run' ? ' running' : '');

@@ -219,6 +219,26 @@ export const ACT = {
   cover: 'cover',
 };
 
+// When the player has been still a while, one line about what is in front of them. In the band's voice.
+export const NUDGE: Record<string, string> = {
+  start: 'the ground is warm in one place.',
+  dig: 'there is more in the ground.',
+  take: 'something in the cut.',
+  pile: 'the scraps want a place.',
+  holding: 'a pit, the fire, or the river.',
+  fire: 'the fire wants bark.',
+  out: 'the fire is out. flint, and bark.',
+  food: 'roots grow near the top.',
+  link: 'a strange thing. and beside it, something known.',
+  linking: 'and what else.',
+  hyp: 'believe it, or try it.',
+  fence: 'two places. one to change, one to leave alone.',
+  arrange: 'lay something in one. leave the other as it is. then wait.',
+  look: 'the patches wait to be looked at.',
+  judge: 'the same, or not the same.',
+  point: 'where is it different.',
+};
+
 export function vary<T>(xs: readonly T[], n: number): T {
   return xs[((n % xs.length) + xs.length) % xs.length];
 }

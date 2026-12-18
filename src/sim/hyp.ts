@@ -22,6 +22,7 @@ export function refTag(s: State, r: Ref): string {
       const it = s.items.find((x) => x.id === r.id);
       if (!it) return '';
       if (it.kind === 'verb') return `verb:${it.verb ?? ''}`;
+      if (it.tag === 'marks') return ''; // writing is read, not reasoned with
       if (it.kind === 'rite') return 'rite';
       return it.tag;
     }

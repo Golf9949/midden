@@ -321,6 +321,22 @@ body.holding .target {
   text-decoration: underline dotted rgba(185, 166, 142, 0.5);
   text-underline-offset: 3px;
 }
+/* what can be acted on right now breathes, gently, all alike */
+.beckon {
+  animation: beckon 1.8s ease-in-out infinite;
+}
+#acts button.beckon {
+  border-color: #7a6650;
+}
+@keyframes beckon {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.7);
+  }
+}
 @keyframes shimmer {
   from {
     opacity: 0.35;
