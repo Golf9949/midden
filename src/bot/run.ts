@@ -30,6 +30,7 @@ export interface RunResult {
   dirCount: number;
   warnFail: number;
   falseVerbs: number;
+  practices: number;
   rites: number;
   extinct: number;
 }
@@ -62,13 +63,14 @@ export function runOne(strat: string, seed: number, dir: boolean): RunResult {
     firstEntry: sec(first('entry', (e) => e.tag === 'marks') >= 0 ? first('entry', (e) => e.tag === 'marks') : first('entry')),
     firstTar: sec(first('seen', (e) => e.mat === M.TAR)),
     gaps,
-    firstVerb: sec(first('verb', (e) => e.truth === true)),
+    firstVerb: sec(first('verb', (e) => e.truth === true && !String(e.key).startsWith('act:'))),
     deathsBefore6: before6,
     deaths: deaths.length,
     end: sec(s.ended),
     dirCount: s.dirCount,
     warnFail: deaths.filter((d) => s.t >= 0 && d.t - Number(d.warn) < 60).length,
     falseVerbs: log.filter((e) => e.k === 'verb' && e.truth === false).length,
+    practices: log.filter((e) => e.k === 'verb' && String(e.key).startsWith('act:')).length,
     rites: log.filter((e) => e.k === 'rite').length,
     extinct: log.filter((e) => e.k === 'extinct').length,
   };

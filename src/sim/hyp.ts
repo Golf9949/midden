@@ -1,5 +1,5 @@
 import { C, type QtyKey } from '../config/era1.ts';
-import { FALSE_VERB, HABIT, LINES, NOUN, PLACE, RITE_ACT, VERB_NAME, vary } from '../text/era1.ts';
+import { HABIT, LINES, NOUN, PLACE, RITE_ACT, VERB_ACT, VERB_NAME, vary } from '../text/era1.ts';
 import { hooks } from './hooks.ts';
 import {
   addEntry, appear, assign, describe, freePerson, freeSlotPerson, log, newItem, qtyValue, say, sink, strength, visible,
@@ -28,8 +28,12 @@ export function refTag(s: State, r: Ref): string {
     case 'supply':
       return r.q === 'food' ? 'roots' : r.q;
     case 'cell': {
+      if (r.col === RIVER_COL) return 'river';
       const m = s.g.sMat[idx(r.col, r.row)];
-      return MAT_TAG[m] ?? '';
+      const tag = MAT_TAG[m] ?? '';
+      // a strange thing can only be thought about once it has a word in memory
+      if (STRANGE_TAG.includes(tag) && !s.items.some((it) => it.tag === tag && it.kind === 'entry')) return '';
+      return tag;
     }
     case 'fire':
       return 'fire';
@@ -38,11 +42,15 @@ export function refTag(s: State, r: Ref): string {
   }
 }
 
+const STRANGE_TAG = ['black', 'coldwood', 'green', 'marks'];
 export function refName(s: State, r: Ref): string {
   if (r.k === 'item') {
     const it = s.items.find((x) => x.id === r.id);
     return it ? visible(it) : '';
   }
+  const tag = refTag(s, r);
+  const entry = s.items.find((it) => it.tag === tag && it.kind === 'entry' && STRANGE_TAG.includes(tag));
+  if (entry) return visible(entry);
   return NOUN[refTag(s, r)] ?? refTag(s, r);
 }
 
@@ -50,26 +58,31 @@ const has = (tags: string[], xs: string[]) => tags.some((t) => xs.includes(t));
 const pair = (tags: [string, string], a: string[], b: string[]) =>
   (a.includes(tags[0]) && b.includes(tags[1])) || (a.includes(tags[1]) && b.includes(tags[0]));
 
-// What each strange state is made of, read off the rules in world.ts:
-// tar is bark kept hot under soil; cold wood is the same, deeper; green is seeds in rot or ash kept wet under little soil.
-export const CAUSES: Record<string, string[]> = {
-  black: ['bark', 'fire', 'soil', 'ash'],
-  coldwood: ['bark', 'black', 'fire', 'soil', 'ash'],
-  green: ['rot', 'roots', 'ash', 'rain', 'river', 'soil'],
+// What each strange state is made of, read off the rules in world.ts, as measurable things in a patch.
+// tar: bark kept hot (heat >= 2) with no air (covered by soil, rot or bone). cold wood: the same, deeper, from bark or tar.
+// green: a seed in rot, kept wet.
+export const CAUSES: Record<string, Record<string, string>> = {
+  black: { bark: 'bark', fire: 'heat', soil: 'cover', rot: 'cover', bone: 'cover', stone: 'cover' },
+  coldwood: { bark: 'bark', black: 'tar', fire: 'heat', soil: 'cover', rot: 'cover', bone: 'cover', stone: 'cover' },
+  green: { rot: 'seed', roots: 'seed', rain: 'wet', river: 'wet' },
 };
 export const PRODUCT_VERB: Record<string, string> = { black: 'glue', coldwood: 'carry', green: 'sow' };
+export const PRODUCT_MAT: Record<string, number> = { glue: M.TAR, carry: M.CHAR, sow: M.SPROUT };
+const VERB_PRODUCT: Record<string, string> = { glue: 'black', carry: 'coldwood', sow: 'green' };
 
-/** The verb a link points toward: a strange state linked with anything. True only if the other half is one of its causes. */
-export function linkKey(tags: [string, string]): { key: string; real: boolean } {
-  if (pair(tags, ['cutbone'], ['night'])) return { key: 'count', real: true };
-  if (tags.includes('verb:count') && tags.some((t) => t.startsWith('qty:'))) return { key: 'tally', real: true };
-  for (const [prod, causes] of Object.entries(CAUSES)) {
-    const k = tags.indexOf(prod);
-    if (k < 0) continue;
-    const other = tags[1 - k];
-    return { key: PRODUCT_VERB[prod], real: causes.includes(other) };
+/** The verb a link points toward, and which measurable cause it names (empty if none). */
+export function linkKey(tags: [string, string]): { key: string; real: boolean; cause: string } {
+  if (pair(tags, ['cutbone'], ['night'])) return { key: 'count', real: true, cause: '' };
+  if (tags.includes('verb:count') && tags.some((t) => t.startsWith('qty:'))) return { key: 'tally', real: true, cause: '' };
+  let fallback = '';
+  for (let k = 0; k < 2; k++) {
+    const prod = tags[k];
+    if (!CAUSES[prod]) continue;
+    const cause = CAUSES[prod][tags[1 - k]];
+    if (cause) return { key: PRODUCT_VERB[prod], real: true, cause };
+    fallback ||= PRODUCT_VERB[prod];
   }
-  return { key: '', real: false };
+  return { key: fallback, real: false, cause: '' };
 }
 export function trueKey(tags: [string, string]): string {
   const l = linkKey(tags);
@@ -97,17 +110,13 @@ export function link(s: State, refs: [Ref, Ref]): void {
   const tags: [string, string] = [refTag(s, refs[0]), refTag(s, refs[1])];
   if (!tags[0] || !tags[1]) return;
   const items = refs.flatMap((r) => (r.k === 'item' ? [r.id] : []));
-  for (const id of items) {
-    const it = s.items.find((x) => x.id === id);
-    if (it) {
-      it.links++;
-      it.used = s.t;
-    }
-  }
   for (const h of hooks()) if (h.link?.(s, refs[0], refs[1])) return;
+  const touch = () => settle(s, { text: '', key: '', tags: ['', ''], refs, items });
   const lk = linkKey(tags);
+  void trueKey;
   const key = lk.key;
   log(s, 'link', { tags, key, real: lk.real });
+  if (key === 'count' || key === 'tally') touch();
   if (key === 'count') {
     if (!s.items.some((it) => it.verb === 'count')) {
       const keeper = s.items.find((it) => it.tag === 'cutbone')?.holder ?? -1;
@@ -122,7 +131,7 @@ export function link(s: State, refs: [Ref, Ref]): void {
     if (!s.tallied[q]) {
       s.tallied[q] = true;
       log(s, 'tally', { q });
-    } else if (qtyValue(s, q) > 10 && !s.items.some((it) => it.verb === 'hands')) {
+    } else if (qtyValue(s, q) > 5 && !s.items.some((it) => it.verb === 'hands')) {
       giveVerb(s, 'hands', VERB_NAME.hands, true, -1);
       s.fx.push({ t: s.t, k: 'breathe' });
     }
@@ -130,7 +139,7 @@ export function link(s: State, refs: [Ref, Ref]): void {
   }
   const names = [refName(s, refs[0]), refName(s, refs[1])];
   const text = `${names[0]} ${relation(tags)} ${names[1]}`;
-  s.hyp = { text, key, tags, refs, items, real: lk.real };
+  s.hyp = { text, key, tags, refs, items, real: lk.real, cause: lk.cause };
   s.fx.push({ t: s.t, k: 'hyp' });
 }
 
@@ -138,10 +147,22 @@ export function dropHyp(s: State): void {
   s.hyp = null;
 }
 
+/** A belief that is acted on, adopted or tested, ties its words together and keeps them in use. */
+function settle(s: State, h: Hyp): void {
+  for (const id of h.items) {
+    const it = s.items.find((x) => x.id === id);
+    if (it) {
+      it.links++;
+      it.used = s.t;
+    }
+  }
+}
+
 export function adopt(s: State): void {
   const h = s.hyp;
   if (!h) return;
   s.hyp = null;
+  settle(s, h);
   const it = newItem(s, 'rite', h.text, 'rite', { rite: `adopt:${h.tags.join('+')}@${riteCol(h)}`, canon: h.text });
   s.fx.push({ t: s.t, k: 'new', id: it.id });
   log(s, 'rite', { key: it.rite, adopted: true, truth: h.key });
@@ -152,6 +173,7 @@ export function startTest(s: State): void {
   const h = s.hyp;
   if (!h) return;
   s.hyp = null;
+  settle(s, h);
   s.cut = null;
   const by = freePerson(s, 'cut');
   if (by) appear(s, by);
@@ -173,6 +195,7 @@ export function fence(s: State, col: number): void {
   if (Math.abs(col - t.test) < C.PATCH_W) return;
   t.ctrl = col;
   t.phase = 'arrange';
+  t.since = s.t;
 }
 
 export function arrange(s: State, what: 'bark' | 'scraps' | 'water' | 'cover'): void {
@@ -203,7 +226,36 @@ export function run(s: State): void {
   if (!t || t.phase !== 'arrange') return;
   t.phase = 'run';
   t.runLeft = (C.TEST_DAYS * C.DAY) / C.TEST_SPEED;
+  t.pre = [];
+  for (const c of [t.test, t.ctrl])
+    for (const x of patchCols(c))
+      for (let r = 0; r < C.PATCH_ROWS; r++) {
+        const m = s.g.mat[idx(x, r)];
+        if (m === M.TAR || m === M.CHAR || m === M.SPROUT) t.pre.push(idx(x, r) * 64 + m);
+      }
+  t.pt = measure(s, t.test, t.since ?? 0);
+  t.pc = measure(s, t.ctrl, t.since ?? 0);
 }
+
+/** The measurable causes in a patch: what the rules in world.ts actually respond to. */
+export function measure(s: State, c: number, since: number): Record<string, number> {
+  const g = s.g;
+  const m = { bark: 0, tar: 0, heat: 0, cover: 0, seed: 0, wet: 0 };
+  for (const x of patchCols(c))
+    for (let r = 0; r < C.PATCH_ROWS; r++) {
+      const i = idx(x, r);
+      const mat = g.mat[i];
+      if (mat === M.BARK) m.bark++;
+      if (mat === M.TAR) m.tar++;
+      m.heat = Math.max(m.heat, g.heat[i]);
+      const seeded = (mat === M.ROT || mat === M.ASH) && g.seedy[i];
+      if ((mat === M.SOIL || mat === M.OLD) && g.born[i] >= since && r <= 2) m.cover++;
+      if (seeded) m.seed++;
+      if (g.wet[i] >= C.SPROUT_WET) m.wet++;
+    }
+  return m;
+}
+
 
 export function cutPatch(s: State, which: 'test' | 'ctrl'): void {
   const t = s.test;
@@ -222,12 +274,6 @@ export function cutPatch(s: State, which: 'test' | 'ctrl'): void {
   if (t.cutT && t.cutC) t.phase = 'judge';
 }
 
-const EFFECT: Record<string, number> = { glue: M.TAR, carry: M.CHAR, sow: M.SPROUT };
-
-function patchHas(s: State, c: number, mat: number): boolean {
-  for (const x of patchCols(c)) for (let r = 0; r < C.PATCH_ROWS; r++) if (s.g.mat[idx(x, r)] === mat) return true;
-  return false;
-}
 
 export function judge(s: State, same: boolean, col?: number, row?: number): void {
   const t = s.test;
@@ -240,13 +286,26 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
     say(s, vary(LINES.same, s.t));
     return;
   }
-  const eff = EFFECT[h.key];
-  const real = !!h.real && eff !== undefined && patchHas(s, t.test, eff) && !patchHas(s, t.ctrl, eff);
-  const pointed =
-    col !== undefined && row !== undefined && patchCols(t.test).includes(col) && row < C.PATCH_ROWS && s.g.mat[idx(col, row)] === eff;
-  const truth = real && pointed;
-  const name = h.key && VERB_NAME[h.key] ? VERB_NAME[h.key] : falseVerbName(s, h);
-  giveVerb(s, h.key || 'false', name, truth, t.by);
+  const eff = PRODUCT_MAT[h.key];
+  const pre = new Set(t.pre ?? []);
+  const fresh = (c: number) => {
+    const out: number[] = [];
+    for (const x of patchCols(c)) for (let r = 0; r < C.PATCH_ROWS; r++) if (s.g.mat[idx(x, r)] === eff && !pre.has(idx(x, r) * 64 + eff)) out.push(idx(x, r));
+    return out;
+  };
+  const pt = t.pt ?? {}, pc = t.pc ?? {};
+  const differs = (k: string) => (pt[k] ?? 0) > (pc[k] ?? 0);
+  const formed = eff !== undefined && fresh(t.test).length > 0 && fresh(t.ctrl).length === 0;
+  const pointed = col !== undefined && row !== undefined && fresh(t.test).includes(idx(col, row));
+  const truth = !!h.real && !!h.cause && differs(h.cause) && formed && pointed;
+  let name = h.key && VERB_NAME[h.key] ? VERB_NAME[h.key] : falseVerbName(s, h);
+  if (truth) {
+    // another cause also differed: the belief is muddier, and so is the word
+    const others = Object.values(CAUSES[VERB_PRODUCT[h.key]]).filter((k) => k !== h.cause);
+    if (others.some(differs)) name = name.slice(0, -1);
+  }
+  const verb = giveVerb(s, h.key || `act:${riteAct(h.tags)}`, name, truth || !h.key, t.by);
+  verb.canon = VERB_NAME[h.key] ?? name;
   say(s, vary(LINES.notSame, s.t));
   if (h.key === 'sow' && truth) {
     s.ended = s.t;
@@ -255,10 +314,9 @@ export function judge(s: State, same: boolean, col?: number, row?: number): void
   }
 }
 
+/** A belief about nothing strange becomes a practice named for what it does. */
 function falseVerbName(_s: State, h: Hyp): string {
-  let n = 0;
-  for (const ch of h.text) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  return FALSE_VERB[n % FALSE_VERB.length];
+  return VERB_ACT[riteAct(h.tags)];
 }
 
 // ---------- verbs in use
@@ -291,13 +349,16 @@ export function useVerb(s: State, it: Item, col: number): void {
     assign(s, p, 'fire', col, C.PLACE_FIRE_TIME, it.id);
     return;
   }
-  const p = freePerson(s, 'use');
-  if (!p) return;
-  assign(s, p, 'use', col, C.PLACE_FIRE_TIME, it.id);
-  if (it.spell.startsWith('feed') && s.supply.bark > 0) {
-    s.supply.bark--;
-    pushDown(s, col, 0, M.BARK, { wet: 0 });
+  if (it.verb?.startsWith('act:')) {
+    perform(s, it.verb.slice(4), col);
+    return;
   }
+  if (it.verb === 'sow' && !it.truth) {
+    perform(s, 'root', col);
+    return;
+  }
+  const p = freePerson(s, 'use');
+  if (p) assign(s, p, 'use', col, C.PLACE_FIRE_TIME, it.id);
 }
 
 export function placeFire(s: State, it: Item | undefined, col: number): void {
@@ -370,11 +431,18 @@ export function runRites(s: State, atDusk: boolean): void {
     const col = Number(it.rite.split('@')[1] ?? C.HEARTH_COL);
     const act = riteAct(tags);
     if ((act === 'vigil' || act === 'feed') !== atDusk) continue;
+    perform(s, act, col);
+  }
+}
+
+/** Someone does a practice at a column: the same hands whether it is a rite or a verb. */
+export function perform(s: State, act: string, col: number): boolean {
+  {
     const p = freePerson(s, 'rite');
-    if (!p) continue;
+    if (!p) return false;
     if (act === 'vigil') {
       assign(s, p, 'rite', col, C.NIGHT);
-      continue;
+      return true;
     }
     assign(s, p, 'rite', col, C.RITE_LABOUR);
     if (act === 'bark' && s.supply.bark > 0) {
@@ -393,6 +461,7 @@ export function runRites(s: State, atDusk: boolean): void {
         h.fed = s.t;
       }
     }
+    return true;
   }
 }
 export function dawnRites(s: State): void {
@@ -415,7 +484,6 @@ export function breakRite(s: State, it: Item): void {
 }
 
 export function noteItem(s: State, it: Item): void {
-  it.used = s.t;
   const d = it.kind === 'rite' ? riteDesc(it) : describe(s, it);
   if (d) say(s, d);
   for (const h of hooks()) h.note?.(s, it);

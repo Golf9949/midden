@@ -8,7 +8,7 @@ import { visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
 import { ACT, LINES } from '../text/era1.ts';
-import { load, save, wipe } from './persist.ts';
+import { load, save, storedStep, wipe } from './persist.ts';
 import { buildView, glyphOf, render, type MemCell, type UiMarks } from './view.ts';
 
 install();
@@ -28,12 +28,16 @@ const rows = dev.has('deep') ? C.DEPTH : C.ROWS_VISIBLE;
 const view = buildView(rows);
 
 // fit everything on one screen: the ground and the panel share what the fixed bands leave
+let openRows = 5;
+const THIN = 5;
 function fit(): void {
   const h = window.visualViewport?.height ?? innerHeight;
   const fixed = 44 + 44 + 34 + 44 + 58 + 14; // sky, air, speech, quantities, actions, borders and padding
   const left = Math.max(200, h - fixed);
   const mh = Math.max(12, Math.min(17, Math.floor((left * 0.42) / C.PANEL_ROWS)));
-  const rh = Math.max(14, Math.min(28, Math.floor((left - mh * C.PANEL_ROWS) / rows)));
+  const groundH = left - mh * C.PANEL_ROWS - 12;
+  const rh = Math.max(16, Math.min(30, Math.floor((groundH - (rows - openRows) * THIN) / openRows)));
+  document.documentElement.style.setProperty('--thin', `${THIN}px`);
   document.documentElement.style.setProperty('--rh', `${rh}px`);
   document.documentElement.style.setProperty('--mh', `${mh}px`);
 }
@@ -47,7 +51,7 @@ try {
 }
 
 type Mode = 'idle' | 'pile' | 'link' | 'verb' | 'item';
-const ui: UiMarks & { mode: Mode; bury: boolean; refs: Ref[]; carry: 'bark' | 'food' | 'water' | null } = {
+const ui: UiMarks & { mode: Mode; bury: boolean; refs: Ref[]; carry: 'bark' | 'food' | 'water' | 'soil' | null } = {
   mode: 'idle', bury: false, refs: [], pile: false, sel: -1, mark: null, picks: [], qtyPicks: [], pointing: false, carry: null,
 };
 let cells: MemCell[] = [];
@@ -92,6 +96,12 @@ function effects(): void {
       flashItem(Number(e.id));
     } else if (e.k === 'death') fall(Number(e.id), Number(e.col));
     else if (e.k === 'sink') fallItem(Number(e.id), C.HEARTH_COL);
+    else if (e.k === 'spoil') for (const c of e.cols as number[]) dropIn(c);
+    else if (e.k === 'pickup') {
+      resetMode();
+      ui.mode = 'pile';
+      ui.pile = true;
+    }
     else if (e.k === 'breathe') {
       memEl.classList.add('breathe');
       if (alt) memEl.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.94)' }, { transform: 'scaleY(1)' }], { duration: 400, easing: 'ease-in-out' });
@@ -173,6 +183,14 @@ let lastItems: typeof s.items = [];
 function draw(): void {
   effects();
   cells = render(s, view, ui);
+  const deepest = Math.max(4, ...view.ground.map((row, r) => (row.some((c) => c.textContent !== ' ') ? r + 2 : 0)), s.cut ? s.cut.depth + 2 : 0);
+  const want = Math.min(rows, deepest);
+  if (want !== openRows) {
+    openRows = want;
+    view.ground.forEach((row, r) => row[0].parentElement!.classList.toggle('thin', r >= openRows));
+    fit();
+  }
+  document.body.classList.toggle('holding', ui.mode === 'pile');
   const now = performance.now();
   cells.forEach((c, k) => {
     const until = fresh.get(c.id);
@@ -227,7 +245,12 @@ function drawActs(): void {
   } else if (t?.phase === 'fence') {
     specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'arrange') {
+    // a palette of materials, not of outcomes: pick one up, put it where the finger says
+    const pal: [string, 'bark' | 'food' | 'water' | 'soil'][] = [['=', 'bark'], ['"', 'food'], ['≈', 'water'], ['.', 'soil']];
+    for (const [g, k] of pal) specs.push([g, () => { ui.carry = ui.carry === k ? null : k; ui.qtyPicks = []; }, 'glyph' + (ui.carry === k ? ' on' : '')]);
     specs.push([ACT.run, () => doAct({ a: 'run' }), ''], [ACT.drop, () => doAct({ a: 'drop' }), '']);
+  } else if (t?.phase === 'cut') {
+    specs.push([ACT.drop, () => doAct({ a: 'drop' }), '']);
   } else if (t?.phase === 'judge') {
     specs.push([ACT.same, () => doAct({ a: 'judge', same: true }), '']);
     specs.push([
@@ -255,6 +278,11 @@ function drawActs(): void {
       }
     }
   }
+  if (t && t.phase !== 'run' && !s.hyp)
+    for (const it of s.items) {
+      if (!usable(it) || it.verb === 'glue') continue;
+      specs.push([visible(it), () => selectVerb(it.id), 'verb' + (ui.mode === 'verb' && ui.sel === it.id ? ' on' : '')]);
+    }
   const sig = specs.map((x) => x[0] + x[2]).join('|');
   if (sig === actsSig) return;
   actsSig = sig;
@@ -330,12 +358,24 @@ function after(): void {
 function tapGround(col: number, row: number, frac: number): void {
   const cellEl = view.ground[row]?.[col];
   const t = s.test;
+  if (t && ui.mode === 'verb') {
+    if (!doAct({ a: 'use', id: ui.sel, col })) nope(cellEl);
+    resetMode();
+    return;
+  }
+  if (ui.mode === 'pile') {
+    if (col === RIVER_COL) doAct({ a: 'waste', dest: 'river', col });
+    else if (row <= 1 || ui.bury) doAct({ a: 'waste', dest: ui.bury ? 'bury' : 'pit', col });
+    resetMode(); // a tap deep in the ground lets the pile go back
+    return;
+  }
   if (t && t.phase !== 'arrange') {
     if (t.phase === 'fence') {
       if (!doAct({ a: 'fence', col })) shakeFences();
     } else if (t.phase === 'cut' || t.phase === 'judge') {
       const inT = Math.abs(col - t.test) <= 1 && row < C.PATCH_ROWS;
       const inC = Math.abs(col - t.ctrl) <= 1 && row < C.PATCH_ROWS;
+      if (!inT) ui.mark = null;
       if (t.phase === 'judge' && inT && t.cutT) {
         ui.mark = ui.mark && ui.mark.col === col && ui.mark.row === row ? null : { col, row };
         if (ui.pointing && ui.mark) doAct({ a: 'judge', same: false, col, row });
@@ -348,6 +388,7 @@ function tapGround(col: number, row: number, frac: number): void {
   if (t && ui.carry) {
     // building the experiment by hand: what was picked up goes where the finger says
     const ok = ui.carry === 'water' ? doAct({ a: 'water', col }) : doAct({ a: 'lay', q: ui.carry, col });
+    if (ok) dropIn(col);
     if (!ok) nope(cellEl);
     return;
   }
@@ -359,12 +400,6 @@ function tapGround(col: number, row: number, frac: number): void {
   if (ui.mode === 'link') {
     if (s.g.sT[idx(col, row)] >= 0 && col !== RIVER_COL) addRef({ k: 'cell', col, row });
     else nope(cellEl);
-    return;
-  }
-  if (ui.mode === 'pile') {
-    if (col === RIVER_COL) doAct({ a: 'waste', dest: 'river', col });
-    else doAct({ a: 'waste', dest: ui.bury ? 'bury' : 'pit', col });
-    resetMode();
     return;
   }
   if (ui.mode === 'verb') {
@@ -379,11 +414,26 @@ function tapGround(col: number, row: number, frac: number): void {
     return;
   }
   if (cut && cut.col === col) return nope(cellEl);
+  // a tap right beside an open cut asks first: the second tap there cuts
+  if (cut && Math.abs(cut.col - col) === 1 && armed !== col) {
+    armed = col;
+    ui.picks = [{ col, row: 0 }];
+    return;
+  }
+  armed = -1;
   if (!doAct({ a: 'cut', col })) {
     if (isNight(s)) darkFlash(col);
     else nope(cellEl);
   }
 }
+
+/** Something lands on the surface of a column: it drops in from above. */
+function dropIn(col: number): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  view.ground[0]?.[col]?.animate([{ transform: 'translateY(-10px)', opacity: 0.2 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,0,.7,1.4)' });
+}
+
+let armed = -1;
 
 function shakeFences(): void {
   groundEl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(2px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 180 });
@@ -391,15 +441,15 @@ function shakeFences(): void {
 
 function tapAir(col: number): void {
   const H = C.HEARTH_COL;
-  const onPile = !!s.pile && col >= H && col <= H + 3;
-  const onFire = s.fires.some((f) => f.lit && Math.abs(f.col - col) <= 1);
+  const onFire = s.fires.some((f) => f.lit && f.col === col);
+  const onPile = !!s.pile && !onFire && (col === H + 1 || col === H + 2 || col === H + 3);
   if (ui.mode === 'link') {
     const f = s.fires.find((x) => (x.seen || x.kind === 'carried') && Math.abs(x.col - col) <= 1);
     if (f) addRef({ k: 'fire', col: f.col });
     return;
   }
   if (ui.mode === 'pile') {
-    if (onFire && !onPile) {
+    if (onFire) {
       doAct({ a: 'waste', dest: 'fire', col: H });
       resetMode();
     } else if (col === RIVER_COL) {
@@ -515,7 +565,14 @@ function hit(x: number, y: number, target: EventTarget | null): Hit {
   b = within(groundEl);
   if (b) {
     const frac = ((x - b.left) / b.width) * C.COLS;
-    const row = Math.min(rows - 1, Math.floor(((y - b.top) / b.height) * rows));
+    let row = rows - 1;
+    for (let r = 0; r < rows; r++) {
+      const rb = view.ground[r][0].getBoundingClientRect();
+      if (y < rb.bottom) {
+        row = r;
+        break;
+      }
+    }
     return { r: 'ground', col: Math.min(C.COLS - 1, Math.floor(frac)), row, frac };
   }
   b = within(memEl);
@@ -618,8 +675,22 @@ document.addEventListener('contextmenu', (ev) => ev.preventDefault());
 // ---------- time
 
 function persist(): void {
-  save(s);
+  if (!save(s)) catchUp();
 }
+
+/** Another tab, or this page before the browser froze it, is ahead: take the newest save rather than undo it. */
+function catchUp(): void {
+  if (storedStep() <= s.n) return;
+  const newer = load();
+  if (!newer) return;
+  s = newer;
+  resetMode();
+  draw();
+}
+addEventListener('pageshow', catchUp);
+addEventListener('storage', (e) => {
+  if (e.key === 'midden:step') catchUp();
+});
 
 let last = performance.now();
 let acc = 0;
@@ -629,6 +700,7 @@ document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
   last = performance.now();
   if (!running) persist();
+  else catchUp();
 });
 addEventListener('pagehide', persist);
 

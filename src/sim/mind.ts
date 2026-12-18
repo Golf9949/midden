@@ -290,7 +290,7 @@ export function recover(s: State, col: number, row: number): void {
   s.fx.push({ t: s.t, k: 'new', id: it.id });
   s.lastNew = s.t;
   log(s, 'recover', { tag });
-  say(s, out === f.spell ? (describe(s, it) ?? vary(LINES.recovered, it.id)) : vary(LINES.recovered, it.id));
+  say(s, vary(LINES.recovered, it.id));
 }
 
 export function personItem(s: State, pid: number): Item | undefined {

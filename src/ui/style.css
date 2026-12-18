@@ -169,6 +169,14 @@ body.dusk #sky {
 }
 #ground .row {
   height: var(--rh);
+  transition: height 300ms;
+}
+#ground .row.thin {
+  height: var(--thin, 5px);
+  overflow: hidden;
+}
+#ground .row.thin .c {
+  height: var(--thin, 5px);
 }
 #ground .c {
   height: var(--rh);
@@ -186,6 +194,9 @@ body.dusk #sky {
 }
 #ground .d3 {
   color: #564c40;
+}
+#ground .strange {
+  color: #c9d2d6;
 }
 #ground .soil {
   color: var(--dim);
@@ -238,7 +249,7 @@ body.dusk #sky {
   box-shadow: inset 0 0 0 1px rgba(185, 166, 142, 0.22);
 }
 #ground .point {
-  animation: shimmer 500ms infinite alternate;
+  animation: lift 600ms infinite alternate;
   box-shadow: inset 0 0 0 1px rgba(232, 214, 186, 0.8);
 }
 #ground .running {
@@ -261,6 +272,26 @@ body.dusk #sky {
   75% {
     transform: translate(-2px, 0);
   }
+}
+@keyframes lift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2px);
+  }
+}
+body.holding .target {
+  filter: brightness(1.6);
+  text-shadow: 0 0 6px rgba(240, 200, 150, 0.5);
+}
+#acts button.glyph {
+  font-size: 22px;
+  min-width: 48px;
+}
+#mem .held {
+  text-decoration: underline dotted rgba(185, 166, 142, 0.5);
+  text-underline-offset: 3px;
 }
 @keyframes shimmer {
   from {

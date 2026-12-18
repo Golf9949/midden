@@ -11,7 +11,7 @@ const url = process.argv[2] || 'http://localhost:4173/';
   await p.waitForTimeout(300);
   const g = await p.locator('#ground').boundingBox();
   const cw = g.width / 18, rh = g.height / 12;
-  const tap = async (c, r) => { await p.mouse.click(g.x + cw * (c + 0.5), g.y + rh * (r + 0.5)); await p.waitForTimeout(60); };
+  const tap = async (c, r) => { const rb = await p.locator('#ground .row').nth(r).boundingBox(); await p.mouse.click(g.x + cw * (c + 0.5), rb.y + rb.height / 2); await p.waitForTimeout(60); };
   const fails = [];
   const check = async (label) => {
     const r = await p.evaluate(() => {

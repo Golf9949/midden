@@ -17,6 +17,8 @@ export function glyphOf(mat: number, ch: number): string {
   return GLYPH[mat] ?? ' ';
 }
 
+const STRANGE: number[] = [M.MARK, M.TAR, M.CHAR, M.SPROUT, M.FALLEN];
+
 export interface MemCell {
   ch: string;
   cls: string;
@@ -243,6 +245,7 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
     const eye = s.eyes.find((e) => e.col === c);
     if (eye) { ch = '..'; cls = 'eyes' + ((eye.next - s.t) % C.EYES_STEP > C.EYES_STEP - 2 ? ' blink' : ''); }
     if (night && lit(c)) cls += ' lit';
+    if (f && f.lit) cls += ' target';
     put(v.air[c], ch, cls);
   }
   // ground
@@ -260,16 +263,18 @@ export function render(s: State, v: View, ui: UiMarks): MemCell[] {
       let cls = 'u';
       const inCut = !!cut && cut.col === c && r <= open;
       if (c === RIVER_COL) {
-        if (riverKnown) { ch = '≈'; cls = 'river'; }
+        if (riverKnown) { ch = '≈'; cls = 'river target'; }
       } else if (g.sT[i] >= 0) {
         const live = g.sT[i] === s.t;
         const mat = live ? g.mat[i] : g.sMat[i];
         ch = glyphOf(mat, live ? g.ch[i] : g.sCh[i]);
         const age = s.t - g.sT[i];
         cls = live ? 'live' : age < C.DAY ? 'd1' : age < 2 * C.DAY ? 'd2' : 'd3';
+        if (STRANGE.includes(mat) || mat >= 32) cls += ' strange';
         if (mat === M.SOIL) cls += ' soil';
         else if (mat === M.OLD) cls += ' old';
-        if (inCut) {
+        const fenced = !!t && t.phase !== 'fence' && t.phase !== 'arrange' && (inPatch(c, t.test, r) || inPatch(c, t.ctrl, r));
+        if (inCut || fenced) {
           if (g.heat[i] > 0) cls += ` h${g.heat[i]}`;
           if (g.wet[i] > 0) cls += ` w${g.wet[i]}`;
         }
@@ -316,7 +321,7 @@ function renderSupply(s: State, el: HTMLElement, ui: UiMarks): void {
     q.dataset.q = k;
     const n = document.createElement('span');
     n.className = 'n';
-    n.textContent = k === 'band' ? 'band' : QTY_NOUN[k];
+    n.textContent = k === 'band' ? 'us' : QTY_NOUN[k];
     const w = document.createElement('span');
     w.textContent = qtyShown(s, k);
     q.append(n, w);

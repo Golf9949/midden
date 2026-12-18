@@ -113,6 +113,8 @@ interface Plan {
 function survival(s: State, p: Plan, pitFar: boolean): Action | null {
   if (s.pile) {
     if (s.pile.dusk || isNight(s)) return { a: 'waste', dest: 'fire', col: H };
+    const pits = [14, 12, 15, 13];
+    p.pit = pits[Math.floor(s.t / C.DAY) % pits.length];
     return { a: 'waste', dest: 'pit', col: pitFar ? p.pit : H + 3 };
   }
   const h = hearth(s);
@@ -148,35 +150,35 @@ function testFlow(s: State, b: { rng: number }): Action | null {
     return { a: 'fence', col: key === 'sow' ? 2 : 12 };
   }
   if (t.phase === 'arrange') {
-    const placed = t.placed;
-    if (key === 'sow') {
-      if (placed < 3) return s.supply.food > 0 ? { a: 'arrange', what: 'scraps' } : { a: 'run' };
-      if (!(t as unknown as { w?: boolean }).w) {
-        (t as unknown as { w?: boolean }).w = true;
-        return { a: 'arrange', what: 'water' };
+    // a planned experiment: everything the same in both patches except the thing believed
+    const tt = t as unknown as { plan?: Action[] };
+    if (!tt.plan) {
+      const tc = [t.test - 1, t.test, t.test + 1], cc = [t.ctrl - 1, t.ctrl, t.ctrl + 1];
+      const plan: Action[] = [];
+      if (key === 'sow') {
+        for (const c of tc) plan.push({ a: 'lay', q: 'food', col: c });
+        for (const c of [...tc, ...cc]) plan.push({ a: 'water', col: c });
+        for (const c of [...tc, ...cc]) plan.push({ a: 'lay', q: 'soil', col: c });
+      } else {
+        for (const c of tc) plan.push({ a: 'lay', q: 'bark', col: c });
+        const covers = key === 'carry' ? 2 : 1;
+        for (let k = 0; k < covers; k++) for (const c of [...tc, ...cc]) plan.push({ a: 'lay', q: 'soil', col: c });
       }
-      if (!(t as unknown as { cv?: number }).cv) {
-        (t as unknown as { cv?: number }).cv = 1;
-        return { a: 'arrange', what: 'cover' };
-      }
-      return { a: 'run' };
+      plan.push({ a: 'run' });
+      tt.plan = plan;
     }
-    if (placed < 3 && s.supply.bark > 0) return { a: 'arrange', what: 'bark' };
-    const want = key === 'carry' ? 2 : 1;
-    const cv = (t as unknown as { cv?: number }).cv ?? 0;
-    if (cv < want) {
-      (t as unknown as { cv?: number }).cv = cv + 1;
-      return { a: 'arrange', what: 'cover' };
-    }
-    return { a: 'run' };
+    const busy = s.people.every((q) => !q.alive || q.task);
+    if (busy) return null;
+    return tt.plan.shift() ?? { a: 'run' };
   }
   if (t.phase === 'cut') return { a: 'cutpatch', which: t.cutT ? 'ctrl' : 'test' };
   if (t.phase === 'judge') {
     const eff = key === 'glue' ? M.TAR : key === 'carry' ? M.CHAR : key === 'sow' ? M.SPROUT : -1;
+    const pre = new Set(t.pre ?? []);
     for (const c of patchCols(t.test))
-      for (let r = 0; r < C.PATCH_ROWS; r++) if (s.g.sMat[idx(c, r)] === eff) {
+      for (let r = 0; r < C.PATCH_ROWS; r++) if (s.g.sMat[idx(c, r)] === eff && !pre.has(idx(c, r) * 64 + eff)) {
         let inCtrl = false;
-        for (const x of patchCols(t.ctrl)) for (let rr = 0; rr < C.PATCH_ROWS; rr++) if (s.g.sMat[idx(x, rr)] === eff) inCtrl = true;
+        for (const x of patchCols(t.ctrl)) for (let rr = 0; rr < C.PATCH_ROWS; rr++) if (s.g.sMat[idx(x, rr)] === eff && !pre.has(idx(x, rr) * 64 + eff)) inCtrl = true;
         return inCtrl ? { a: 'judge', same: true } : { a: 'judge', same: false, col: c, row: r };
       }
     void b;
@@ -257,8 +259,10 @@ export function carefulBot(seed: number): Bot {
       // look in the old pit for green after a few days
       const day = Math.floor(s.t / C.DAY);
       const glueV = s.items.find((it) => it.verb === 'glue' && it.truth && usable(it));
-      if (!ITEM(s, 'green') && day >= 2 && s.t % (C.DAY / 2) < 4 && nightOk(s, p.pit)) {
-        const col = s.cut?.col === p.pit ? p.pit - 1 : p.pit;
+      const pits = [14, 12, 15, 13];
+      const old = pits[(day + 3 + (Math.floor(s.t / 60) % 2)) % pits.length];
+      if (!ITEM(s, 'green') && day >= 1 && s.t % 60 < 4 && nightOk(s, old) && s.cut?.col !== old) {
+        const col = old;
         return glueV ? { a: 'use', id: glueV.id, col } : { a: 'cut', col };
       }
       for (const tag of ['green', 'coldwood', 'black']) {

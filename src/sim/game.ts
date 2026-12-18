@@ -37,7 +37,7 @@ export function createGame(seed: number, director = true): State {
     rootHarvest: new Array(C.COLS).fill(0), rootFull: new Array(C.COLS).fill(0),
     habits: { dusk: [], dawn: [], dawnCutDay: -1, lastDawnCol: {} }, riteDone: [], campSmellSince: -1, ended: -1, nextId: 1,
     log: [], fx: [], inputs: [], dirOn: director, dirCount: 0, sealed: {}, lastNew: 0, seenKinds: [],
-    met: {}, bandStart: 0, extinct: false, lastDuskCol: {}, hungerWarn: -1,
+    met: {}, bandStart: 0, extinct: false, lastDuskCol: {}, hungerWarn: -1, drift: [],
   };
   makePeople(s, ROLES);
   s.fires.push({ col: H, kind: 'hearth', lit: true, until: Number.MAX_SAFE_INTEGER, fuelAt: C.HEARTH_BURN_EVERY, seen: false, fed: -1, item: -1 });
@@ -63,7 +63,7 @@ export function guarded(s: State, col: number): boolean {
 function dawn(s: State): void {
   for (const p of s.people) p.busy = 0;
   s.eyes = [];
-  if (Math.floor(s.t / C.DAY) % C.WIND_DAYS === 0) s.wind = chance(s, 0.5) ? 1 : -1;
+  s.wind = chance(s, 0.5) ? 1 : -1;
   s.rainAt = s.t === 0 ? -1000 : s.t + int(s, C.DAY - C.RAIN_LEN);
   s.fx.push({ t: s.t, k: 'dawn' });
   if (s.t > 0) for (let k = 0; k < C.DEADFALL; k++) {
@@ -126,7 +126,8 @@ function meal(s: State, atDusk: boolean): void {
       s.hungerWarn = s.t;
     }
     if (s.hungerStreak >= 2) {
-      const alive = s.people.filter((p) => p.alive);
+      const seen = s.people.filter((p) => p.alive && p.appeared);
+      const alive = seen.length ? seen : s.people.filter((p) => p.alive);
       const p = alive.reduce((a, b) => (b.busy > a.busy ? b : a));
       kill(s, p, 'hunger', s.hungerWarn);
       s.hungerWarn = s.t;
@@ -171,6 +172,12 @@ export function tick(s: State): void {
   if (ph === 0) dawn(s);
   stepHeat(s);
   stepWet(s);
+  if (s.t === s.rainAt && s.drift.length) {
+    // the river gives back what it was given, on the bank, when the water rises
+    for (const d of s.drift) pushDown(s, RIVER_COL - 1, 0, d.m, { waste: 1, seedy: d.seedy, wet: 2 });
+    s.drift = [];
+    log(s, 'washup');
+  }
   stepMaterials(s);
   if (ph === 7) settle(s);
   if (s.t % 20 === 0) regrow(s);
@@ -395,7 +402,12 @@ function cut(s: State, col: number, depth: number, auto = false): void {
       taken++;
     }
   }
-  for (const c of [col - 1, col + 1]) if (isLand(c)) pushDown(s, c, 0, M.SOIL, { wet: s.g.wet[idx(c, 0)] });
+  for (const c of [col - 1, col + 1])
+    if (isLand(c)) {
+      see(s, c, 0); // what the spoil lands on is seen as it is covered
+      pushDown(s, c, 0, M.SOIL, { wet: s.g.wet[idx(c, 0)] });
+    }
+  s.fx.push({ t: s.t, k: 'spoil', cols: [col - 1, col + 1].filter(isLand) });
   for (const h of hooks()) if (h.maxDepth) depth = h.maxDepth(s, col, depth);
   s.cut = { col, depth, opened: s.t, person: p.id, n: ++s.cuts, marks: -1 };
   assign(s, p, 'cut', col, C.CUT_TIME);
@@ -448,6 +460,12 @@ function take(s: State, col: number, row: number): void {
   else if (m === M.CHAR) addEntry(s, 'coldwood');
   else if (m === M.SPROUT) addEntry(s, 'green');
   else if (m === M.FALLEN) recover(s, col, row);
+  else if (m === M.ROT && !s.pile) {
+    s.pile = { rot: [g.seedy[i]], bone: 0, born: s.t, dusk: false };
+    g.mat[i] = M.SOIL;
+    g.waste[i] = 0;
+    s.fx.push({ t: s.t, k: 'pickup' });
+  }
   g.sMat[i] = g.mat[i];
 }
 
@@ -479,6 +497,7 @@ function waste(s: State, dest: Dest, col: number, auto = false): void {
     } else pushDown(s, H, 0, M.ROT, { waste: 1, seedy: 0, wet: 1 });
   } else {
     assign(s, p, 'carry', RIVER_COL - 1, C.CARRY_RIVER);
+    s.drift.push(...pile.rot.map((seedy) => ({ m: M.ROT, seedy })), ...Array.from({ length: pile.bone }, () => ({ m: M.BONE, seedy: 0 })));
   }
   for (const h of hooks()) h.waste?.(s, dest, col, units);
   log(s, 'waste', { dest, col, auto });
@@ -527,17 +546,18 @@ function unpin(s: State, it: Item): void {
 }
 
 /** Lay a supply on the surface of a fenced patch. The experiment is built by hand. */
-function lay(s: State, q: 'bark' | 'food', col: number): void {
+function lay(s: State, q: 'bark' | 'food' | 'soil', col: number): void {
   const t = s.test;
   if (!t || t.phase !== 'arrange' || !isLand(col)) return;
   if (Math.abs(col - t.test) > 1 && Math.abs(col - t.ctrl) > 1) return;
-  if (s.supply[q] < 1) return;
+  if (q !== 'soil' && s.supply[q] < 1) return;
   const p = freePerson(s, 'carry');
   if (!p) return;
-  s.supply[q]--;
+  if (q !== 'soil') s.supply[q]--;
   assign(s, p, 'carry', col, 2);
-  if (q === 'bark') pushDown(s, col, 0, M.BARK, { wet: 0 });
-  else pushDown(s, col, 0, M.ROT, { wet: 1, seedy: chance(s, C.PILE_SEEDY) ? 1 : 0 });
+  if (q === 'soil') pushDown(s, col, 0, M.SOIL, { wet: s.g.wet[idx(col, 0)] });
+  else if (q === 'bark') pushDown(s, col, 0, M.BARK, { wet: 0 });
+  else pushDown(s, col, 0, M.ROT, { wet: 1, seedy: chance(s, C.LAY_SEEDY) ? 1 : 0 });
   if (Math.abs(col - t.test) <= 1) t.placed++;
   log(s, 'lay', { q, col });
 }
@@ -621,6 +641,9 @@ export function act(s: State, a: Action): boolean {
       if (s.test && (s.test.phase === 'fence' || s.test.phase === 'arrange')) {
         log(s, 'abandon');
         s.test = null;
+      } else if (s.test && (s.test.phase === 'cut' || s.test.phase === 'judge')) {
+        s.test.phase = 'judge';
+        judge(s, true);
       } else dropHyp(s);
       break;
     case 'lay':

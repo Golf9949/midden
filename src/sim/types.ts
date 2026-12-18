@@ -132,7 +132,8 @@ export type Ref =
 export interface Hyp {
   text: string;
   key: string; // the verb this belief points toward, or ''
-  real?: boolean; // whether the belief matches the rules
+  real?: boolean; // whether the belief names a real cause
+  cause?: string; // which measurable cause it names
   tags: [string, string];
   refs: [Ref, Ref];
   items: number[];
@@ -149,6 +150,10 @@ export interface Test {
   by: number; // person who set it up
   placed: number; // supplies laid in the test patch
   clock: number; // the patches' own time while the world waits
+  since?: number; // tick the fences went up
+  pre?: number[]; // strange cells already in the patches when the wait began (cell * 64 + material)
+  pt?: Record<string, number>; // causes measured in the test patch when the wait began
+  pc?: Record<string, number>; // ... and in the control
 }
 
 export interface Cut {
@@ -216,6 +221,7 @@ export interface State {
   bandStart: number;
   extinct: boolean;
   hungerWarn: number;
+  drift: { m: number; seedy: number }[]; // waste the river has not yet given back
   lastDuskCol: Record<string, number>;
 }
 
@@ -242,5 +248,5 @@ export type Action =
   | { a: 'unpin'; id: number }
   | { a: 'break'; id: number }
   | { a: 'relight' }
-  | { a: 'lay'; q: 'bark' | 'food'; col: number }
+  | { a: 'lay'; q: 'bark' | 'food' | 'soil'; col: number }
   | { a: 'water'; col: number };

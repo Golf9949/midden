@@ -20,21 +20,48 @@ export function deserialise(text: string): State | null {
   return raw as unknown as State;
 }
 
-export function save(s: State): void {
+const STEP = 'midden:step';
+
+/** The step count of the newest save, from any tab. */
+export function storedStep(): number {
   try {
-    localStorage.setItem(KEY, serialise(s));
+    return Number(localStorage.getItem(STEP) ?? -1);
   } catch {
-    /* storage full or blocked: play on */
+    return -1;
+  }
+}
+
+/** Save, unless another tab (or an older copy of this page) is behind the newest save: that would be an undo. */
+export function save(s: State): boolean {
+  try {
+    if (storedStep() > s.n) return false;
+    localStorage.setItem(KEY, serialise(s));
+    localStorage.setItem(STEP, String(s.n));
+    return true;
+  } catch {
+    return true; // storage full or blocked: play on
   }
 }
 
 export function load(): State | null {
+  let text: string | null = null;
   try {
-    const text = localStorage.getItem(KEY);
-    return text ? deserialise(text) : null;
+    text = localStorage.getItem(KEY);
+    return text ? deserialise(text) ?? keepAside(text) : null;
   } catch {
+    if (text) keepAside(text);
     return null;
   }
+}
+
+// a save that cannot be read is kept, never overwritten
+function keepAside(text: string): null {
+  try {
+    localStorage.setItem(`midden:unreadable:${Date.now().toString(36)}`, text);
+  } catch {
+    /* nothing more to do */
+  }
+  return null;
 }
 
 export function wipe(): void {

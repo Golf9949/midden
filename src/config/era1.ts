@@ -71,7 +71,7 @@ export const C = {
   SMELL_KEEP: 0.9,
   SMELL_SPREAD: 0.22,
   SMELL_WIND: 0.3,
-  SMELL_SHOW: 0.35,
+  SMELL_SHOW: 0.5,
   SMELL_FEVER: 1.2,
 
   // cutting
@@ -87,6 +87,7 @@ export const C = {
   PILE_ROT: 2,
   PILE_BONE: 1,
   PILE_SEEDY: 0.6,
+  LAY_SEEDY: 0.75, // roots laid by hand
   CARRY_PIT: 6,
   CARRY_RIVER: 8,
   CARRY_FIRE: 4,

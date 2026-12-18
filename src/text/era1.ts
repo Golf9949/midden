@@ -21,14 +21,14 @@ export const ROLES_LATER = [
   'the one who digs',
   'the one who smells rain',
   'the one who counts fingers',
-  'the one who keeps fire',
+  'the one who chews hides',
   'the tall one',
   'the one who stays',
   'the one who fetches',
   'the one who hums',
   'the small one',
   'the one with one eye',
-  'the oldest one',
+  'the one who limps',
   'the one who looks up',
 ] as const;
 
@@ -49,14 +49,14 @@ const PAST: Record<string, [string, string[]]> = {
   'the one who digs': ['the one who dug', ['into the same ground.', 'the holes stay.']],
   'the one who smells rain': ['the one who smelled rain', ['the rain will come anyway.', 'so is the smell of rain.']],
   'the one who counts fingers': ['the one who counted fingers', ['so are the fingers.', 'so is the count.']],
-  'the one who keeps fire': ['the one who kept fire', ['the fire does not know.', 'someone else feeds it now.']],
+  'the one who chews hides': ['the one who chewed hides', ['the hides go stiff.', 'so is the knack of it.']],
   'the tall one': ['the tall one', ['so is what they reached for.', 'they could see over the others. not now.']],
   'the one who stays': ['the one who stayed', ['they did not go far.', 'still here, lower down.']],
   'the one who fetches': ['the one who fetched', ['nothing comes back now.', 'the paths stay.']],
   'the one who hums': ['the one who hummed', ['so is the tune.', 'the band is quieter.']],
   'the small one': ['the small one', ['there was not much to keep.', 'so is what they had begun to keep.']],
   'the one with one eye': ['the one with one eye', ['they saw half and kept all of it.', 'so is the other half.']],
-  'the oldest one': ['the oldest one', ['so is most of what the band knew.', 'the oldest things go first.']],
+  'the one who limps': ['the one who limped', ['they kept up, mostly.', 'so is the long way round.']],
   'the one who looks up': ['the one who looked up', ['the sky does not notice.', 'no one looks up now.']],
 };
 
@@ -70,14 +70,14 @@ export const DESC: Record<string, string[]> = {
   black: [
     'black. it shines where the bark was. it does not wash off the hand.',
     'black. it holds the finger a moment. it does not wash off.',
-    'black. it was bark. it does not wash off the hand.',
+    'black. it is warm to hold. it does not wash off the hand.',
   ],
   coldwood: [
     'wood that forgot to burn. it holds a little of the fire.',
     'cold wood. it is lighter than wood. it holds a little of the fire.',
     'wood that forgot to burn. it marks the hand grey.',
   ],
-  green: ['green, where the scraps went.', 'green. small. where the scraps were.', 'green, out of the rot.'],
+  green: ['green, where the scraps went.', 'green. small. where the scraps were.', 'green. it leans toward the light.'],
   cutbone: ['a bone with cuts. some old, some new.', 'a bone with cuts. the new ones are white.', 'a bone with cuts. someone kept adding them.'],
   night: ['night. it comes every time.', 'night. the same dark as before.', 'night. it comes back.'],
   rain: ['rain. it smells of stone.', 'rain. the ground drinks it.', 'rain. it goes down.'],
@@ -104,7 +104,7 @@ export const LINES = {
   relit: ['fire again.', 'the flint takes. fire again.', 'fire. again.'],
   carried: ['fire, carried.', 'fire, where it was not.', 'fire, moved.'],
   sunk: ['no one says it now.', 'it is not said any more.', 'gone out of the band. into the ground.'],
-  recovered: ['the letters come up wrong.', 'it comes up, not quite as it went down.', 'it comes up crooked.'],
+  recovered: ['the letters come up.', 'it comes up out of the ground.', 'it comes up.'],
   same: ['nothing. the patch is only a patch.', 'nothing. dirt is dirt.', 'nothing. the patches are the same.'],
   notSame: [
     'it happens again. it happens where we made it happen.',
@@ -135,12 +135,21 @@ export const HABIT: Record<string, { name: string; line: string }> = {
 
 // Adopted beliefs become rites: something the band does, at a place, every day.
 export const RITE_ACT: Record<string, string> = {
-  bark: 'each dawn a piece of bark goes into the ground {place}. it is not dug up.',
+  bark: 'each dawn bark is buried {place}. it is not dug up.',
   root: 'each dawn a root is left in the ground {place}. no one eats it.',
   water: 'each dawn water is carried {place} and poured out.',
   vigil: 'at dusk someone goes to sit {place} until it is light.',
-  feed: 'at dusk bark goes into the fire for nothing.',
+  feed: 'at dusk bark goes into the fire.',
   touch: 'each dawn someone touches the ground {place} twice. the same hand.',
+};
+// Practices: what a belief about nothing strange turns into. Named for what the hands do.
+export const VERB_ACT: Record<string, string> = {
+  bark: 'bury bark',
+  root: 'leave a root',
+  water: 'pour water',
+  vigil: 'sit the night',
+  feed: 'feed the fire',
+  touch: 'touch the ground',
 };
 export const PLACE = { fire: 'by the fire', river: 'by the river', far: 'on the far side', mid: 'between the fire and the river' };
 
@@ -176,8 +185,6 @@ export const VERB_NAME: Record<string, string> = {
   sow: 'sow by the rot',
 };
 
-// Names for beliefs about nothing in particular. Plain, and never the noun that was linked.
-export const FALSE_VERB = ['bank the coals', 'turn the soil', 'mark the stone', 'call the rain', 'feed the ground', 'hush the pit', 'wake the river', 'keep the eyes', 'sweep the ash', 'walk the edge'];
 
 export const QTY_NOUN: Record<string, string> = { food: 'roots', bark: 'bark', flint: 'flint', band: '', nights: 'nights' };
 
