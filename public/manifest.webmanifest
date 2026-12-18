@@ -1,0 +1,11 @@
+{
+  "name": "midden",
+  "short_name": "midden",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120f0d",
+  "theme_color": "#120f0d",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
