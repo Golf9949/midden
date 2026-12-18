@@ -4,7 +4,7 @@ import { directorStep } from '../director/director.ts';
 import { deepFlag, install } from '../sealed/index.ts';
 import { act, createGame, hearth, isNight, tick, usable } from '../sim/game.ts';
 import { refName } from '../sim/hyp.ts';
-import { visible } from '../sim/mind.ts';
+import { inGrace, visible } from '../sim/mind.ts';
 import type { Action, Ref, State } from '../sim/types.ts';
 import { cutRows, idx, RIVER_COL } from '../sim/world.ts';
 import { ACT, LINES } from '../text/era1.ts';
@@ -97,6 +97,8 @@ function effects(): void {
     } else if (e.k === 'death') fall(Number(e.id), Number(e.col));
     else if (e.k === 'sink') fallItem(Number(e.id), C.HEARTH_COL);
     else if (e.k === 'spoil') for (const c of e.cols as number[]) dropIn(c);
+    else if (e.k === 'flare' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      view.air[Number(e.col)].animate([{ transform: 'scale(1.9)', textShadow: '0 0 14px rgba(255,190,90,0.95)' }, { transform: 'scale(1)' }], { duration: 400 });
     else if (e.k === 'struck') for (const c of e.cols as number[]) for (const row of view.ground.slice(0, C.PATCH_ROWS)) row[c].animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 380 });
     else if (e.k === 'pickup') {
       resetMode();
@@ -195,7 +197,7 @@ function draw(): void {
   }
   document.body.classList.toggle('holding', ui.mode === 'pile');
   // while a verb is in hand, the people it could be taught to stand out
-  if (ui.mode === 'verb') cells.forEach((c, k) => c.cls.startsWith('person') && view.mem[k].classList.add('target'));
+  if (ui.mode === 'verb' && !inGrace(s)) cells.forEach((c, k) => c.cls.startsWith('person') && view.mem[k].classList.add('target'));
   const now = performance.now();
   cells.forEach((c, k) => {
     const until = fresh.get(c.id);
@@ -529,7 +531,7 @@ function tapMem(k: number): void {
     if (!ui.refs.some((r) => r.k === 'item' && r.id === id)) addRef({ k: 'item', id });
     return;
   }
-  if (ui.mode === 'verb' && it.kind === 'person' && it.person !== undefined) {
+  if (ui.mode === 'verb' && it.kind === 'person' && it.person !== undefined && !inGrace(s)) {
     doAct({ a: 'teach', id: ui.sel, person: it.person });
     resetMode();
     return;

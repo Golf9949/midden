@@ -1,6 +1,6 @@
 import { C, type QtyKey } from '../config/era1.ts';
 import { hooks } from '../sim/hooks.ts';
-import { bestVerb, capacity, cost, qtyShown, visible } from '../sim/mind.ts';
+import { bestVerb, capacity, qtyShown, used, visible } from '../sim/mind.ts';
 import { M, type Item, type State } from '../sim/types.ts';
 import { cutRows, idx, raining, RIVER_COL, smoke } from '../sim/world.ts';
 import { isNight } from '../sim/hyp.ts';
@@ -25,142 +25,95 @@ export interface MemCell {
 }
 
 /**
- * Lay the memory panel out as a fixed grid. Each person who has appeared owns one row of forty cells,
- * which is exactly the memory they carry: their name, what they hold, then room for what is spoken.
- * A hungry person's row is half dark; a dead person's row goes dark. Pure: tests use it too.
+ * Lay the memory panel out as a fixed grid of cells, one glyph per cell.
+ * What the band knows sits at the top, bright. Who the band is sits at the bottom, dim.
+ * Between them, a dot for every cell of memory still free. A death takes forty dots away.
+ * Pure: tests use it too.
  */
 export function layoutMemory(s: State, sel = -1): MemCell[] {
   const W = C.PANEL_COLS;
   const R = C.PANEL_ROWS;
-  const grid: (MemCell | null)[] = new Array(W * R).fill(null);
-  const capOf: number[] = new Array(R).fill(0);
-  const seats = s.people.filter((p) => p.seat >= 0 && p.seat < R);
-  for (const p of seats) capOf[p.seat] = p.alive ? (s.hungry ? C.CAP_HUNGRY : C.CAP_PER_PERSON) : 0;
-  const totalCap = capacity(s);
-  let usedCost = 0;
-  const cellsFor = (it: Item, cls: string): MemCell[][] => {
-    let text = visible(it);
-    if (it.writing !== undefined) {
-      const prog = 1 - (it.writing - s.t) / C.TEACH_TIME;
-      text = text.slice(0, Math.max(1, Math.ceil(prog * text.length)));
-      cls += ' writing';
-    }
-    const extra = it.id === sel ? ' sel' : '';
-    const words = text.split(' ').map((w) => [...w].map((ch) => ({ ch, cls: cls + extra, id: it.id })));
-    if (it.pinned && it.kind !== 'person') words.unshift([{ ch: 'o', cls: 'pin' + extra, id: it.id }]);
-    return words;
-  };
-  // write words into a row from column `at`, wrapping into `next` rows when allowed; returns the new cursor or null
-  const cursor = { row: 0, col: 0 };
-  const fits = (row: number, col: number, len: number, limit: number) => col + len <= limit;
-  const rowStart: number[] = new Array(R).fill(0);
-  const place = (words: MemCell[][], rows: number[], startCol: number, first: boolean, limit?: number): boolean => {
-    let ri = 0;
-    let col = startCol;
-    const id = words[0]?.[0]?.id ?? -1;
-    const gapCls = words[0]?.[0]?.cls.split(' ')[0] ?? 'gap';
-    const plan: [number, number, MemCell][] = [];
-    for (let k = 0; k < words.length; k++) {
-      const w = words[k];
-      const lead = (k === 0 && !first) || k > 0 ? 1 : 0;
-      while (ri < rows.length && !fits(rows[ri], col, w.length + (col === 0 ? 0 : lead), limit ?? capOf[rows[ri]])) {
-        // the end of a row that a word could not fit into is lost, not free
-        for (let c = col; c < capOf[rows[ri]]; c++) if (!grid[rows[ri] * W + c]) plan.push([rows[ri], c, { ch: ' ', cls: 'wrap', id: -1 }]);
-        ri++;
-        col = ri < rows.length ? rowStart[rows[ri]] : 0;
+  const total = W * R;
+  // lay a list of items into rows, word-wrapped, never splitting a word, two cells between items
+  const flow = (items: [Item, string][]): MemCell[][] => {
+    const rows: MemCell[][] = [[]];
+    const room = () => W - rows[rows.length - 1].length;
+    for (const [it, cls] of items) {
+      let text = visible(it);
+      let c = cls;
+      if (it.writing !== undefined) {
+        const prog = 1 - (it.writing - s.t) / C.TEACH_TIME;
+        const g = Array.from(text);
+        text = g.slice(0, Math.max(1, Math.ceil(prog * g.length))).join('');
+        c += ' writing';
       }
-      if (ri >= rows.length) return false;
-      if (col !== 0 && lead) {
-        plan.push([rows[ri], col, { ch: ' ', cls: gapCls + (k > 0 ? ' gapin' : ' gap'), id }]);
-        col++;
-      }
-      for (const c of w) plan.push([rows[ri], col++, c]);
+      if (it.id === sel) c += ' sel';
+      const words = text.split(' ');
+      if (it.pinned && it.kind !== 'person') words.unshift('o');
+      const len = Array.from(text).length + (it.pinned && it.kind !== 'person' ? 2 : 0);
+      // start the item on a fresh row if it would fit there but not here
+      if (rows[rows.length - 1].length && len + 1 > room() && len <= W) rows.push([]);
+      words.forEach((w, k) => {
+        const glyphs = Array.from(w);
+        const lead = rows[rows.length - 1].length ? 1 : 0;
+        if (lead + glyphs.length > room()) rows.push([]);
+        const row = rows[rows.length - 1];
+        if (row.length) row.push({ ch: ' ', cls: k === 0 ? 'gap' : c + ' gapin', id: k === 0 ? -1 : it.id });
+        const pin = it.pinned && it.kind !== 'person' && k === 0;
+        for (const ch of glyphs) row.push({ ch, cls: pin ? 'pin' : c, id: it.id });
+      });
     }
-    for (const [r, c, cell] of plan) grid[r * W + c] = cell;
-    cursor.row = rows[ri];
-    cursor.col = col;
-    return true;
+    return rows.filter((r) => r.length);
   };
-  const pool: [Item, string][] = [];
-  const ends: number[] = new Array(R).fill(0);
-  const order = [...seats].sort((a, b) => a.seat - b.seat);
-  for (const p of order) {
+  const byId = (a: Item, b: Item) => a.id - b.id;
+  const known: [Item, string][] = [];
+  for (const it of s.items.filter((x) => x.kind === 'verb').sort(byId)) known.push([it, 'verb' + (it.holder >= 0 ? ' held' : '')]);
+  for (const it of s.items.filter((x) => x.kind === 'entry').sort(byId))
+    known.push([it, (it.tag === 'marks' ? 'entry marks' : 'entry') + (it.holder >= 0 ? ' held' : '')]);
+  for (const it of s.items.filter((x) => x.kind === 'rite').sort(byId)) known.push([it, 'rite']);
+  for (const it of s.items.filter((x) => x.kind === 'person' && x.person === undefined).sort(byId)) known.push([it, 'person ghost']);
+  const band: [Item, string][] = [];
+  const seated = s.people.filter((p) => p.seat >= 0).sort((a, b) => a.seat - b.seat);
+  for (const p of seated) {
     const it = s.items.find((x) => x.kind === 'person' && x.person === p.id);
-    if (!it || !p.alive) continue;
-    usedCost += cost(it);
+    if (!it) continue;
     let cls = p.seat % 2 ? 'person alt' : 'person';
     if (s.hungry) cls += ' hungry';
     if (p.fever >= 0) cls += ' fever';
-    place(cellsFor(it, cls), [p.seat], 0, true, W);
-    let col = cursor.col;
-    for (const h of s.items.filter((x) => x.holder === p.id && x.kind !== 'person').sort((a, b) => a.id - b.id)) {
-      usedCost += cost(h);
-      if (place(cellsFor(h, h.kind + ' held'), [p.seat], col, false)) col = cursor.col;
-      else pool.push([h, h.kind]);
-    }
-    ends[p.seat] = col;
-    rowStart[p.seat] = col === 0 ? 0 : col + 1;
+    band.push([it, cls]);
   }
-  for (const it of s.items.filter((x) => x.kind === 'person' && x.person === undefined)) {
-    usedCost += cost(it);
-    pool.push([it, 'person ghost']);
+  const top = flow(known);
+  // the band runs as one dim strip at the bottom, names one after another
+  const strip: MemCell[] = [];
+  for (const [it, cls] of band) {
+    if (strip.length) strip.push({ ch: ' ', cls: 'gap', id: -1 });
+    for (const ch of Array.from(visible(it))) strip.push({ ch, cls, id: it.id });
   }
-  for (const kind of ['entry', 'verb', 'rite'] as const)
-    for (const it of s.items.filter((x) => x.kind === kind && x.holder < 0).sort((a, b) => a.id - b.id)) {
-      usedCost += cost(it);
-      pool.push([it, kind]);
-    }
-  // spoken things fill the room left in the living rows, in seat order
-  const living = order.filter((p) => p.alive).map((p) => p.seat);
-  let ri = 0;
-  let col = living.length ? ends[living[0]] : 0;
-  const spill: [Item, string][] = [];
-  for (const [it, cls] of pool) {
-    const len = glyphLen(visible(it)) + 1;
-    if (ri < living.length && col + len > (capOf[living[ri]] ?? 0) && len <= C.CAP_HUNGRY) {
-      ri++;
-      col = ri < living.length ? rowStart[living[ri]] : 0;
-    }
-    const rows = living.slice(ri);
-    if (!rows.length || !place(cellsFor(it, cls), rows, col, col === 0)) {
-      spill.push([it, cls]);
-      continue;
-    }
-    ri = living.indexOf(cursor.row);
-    col = cursor.col;
-  }
-  // whatever does not fit shows in the dark, losing letters
-  // over capacity: only in the dark, never between the living's words
-  const darkFree = (k: number) => !grid[k] && k % W >= capOf[Math.floor(k / W)];
+  const out: MemCell[] = new Array(total);
   let k = 0;
-  for (const [it] of spill) {
-    for (const w of cellsFor(it, it.kind + ' over')) {
-      while (k < W * R && !darkFree(k)) k++;
-      for (const c of w) {
-        while (k < W * R && !darkFree(k)) k++;
-        if (k < W * R) grid[k++] = c;
-      }
-      k++;
-    }
+  top.forEach((row, n) => {
+    for (const c of row) if (k < total) out[k++] = c;
+    if (n < top.length - 1) while (k % W && k < total) out[k++] = { ch: ' ', cls: 'wrap', id: -1 };
+    else if (k % W && k < total) out[k++] = { ch: ' ', cls: 'gap', id: -1 };
+  });
+  const bottomStart = Math.max(k, total - strip.length);
+  // free memory, as dots, between what is known and who knows it
+  let free = Math.max(0, capacity(s) - used(s));
+  const over = used(s) > capacity(s);
+  for (; k < bottomStart; k++) {
+    if (free > 0) {
+      out[k] = { ch: '·', cls: 'free', id: -1 };
+      free--;
+    } else out[k] = { ch: ' ', cls: over ? 'dark over' : 'dark', id: -1 };
   }
-  void totalCap;
-  void usedCost;
-  const out: MemCell[] = [];
-  for (let r = 0; r < R; r++)
-    for (let c = 0; c < W; c++) {
-      const cell = grid[r * W + c];
-      if (cell) out.push(cell);
-      else if (c < capOf[r]) out.push({ ch: '·', cls: 'free', id: -1 });
-      else out.push({ ch: ' ', cls: 'dark', id: -1 });
-    }
+  for (const c of strip) if (k < total) out[k++] = c;
+  for (; k < total; k++) out[k] = { ch: ' ', cls: 'dark', id: -1 };
   return out;
 }
 
 export function memHidden(s: State): boolean {
   return !s.people.some((p) => p.appeared);
 }
-
-const glyphLen = (t: string) => Array.from(t).length;
 
 export interface View {
   sky: HTMLElement[];

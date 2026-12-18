@@ -6,7 +6,7 @@ import {
   noteItem, patchCols, placeFire, riteRuns, run, startTest, usable, useVerb,
 } from './hyp.ts';
 import {
-  addEntry, appear, assign, freePerson, freeSlotPerson, holds, kill, log, newItem, nightfallFade, overflow,
+  addEntry, appear, assign, freePerson, freeSlotPerson, holds, inGrace, kill, log, newItem, nightfallFade, overflow,
   randomLetterMutation, recover, refreshQty, removeItem, say, toFragment,
 } from './mind.ts';
 import { chance, int } from './rng.ts';
@@ -125,7 +125,7 @@ function meal(s: State, atDusk: boolean): void {
       log(s, 'warn', { cause: 'hunger' });
       s.hungerWarn = s.t;
     }
-    if (s.hungerStreak >= 2) {
+    if (s.hungerStreak >= 2 && !inGrace(s)) {
       const seen = s.people.filter((p) => p.alive && p.appeared);
       const alive = seen.length ? seen : s.people.filter((p) => p.alive);
       const p = alive.reduce((a, b) => (b.busy > a.busy ? b : a));
@@ -277,7 +277,7 @@ function campSmell(s: State): number {
 }
 
 function fever(s: State): void {
-  const over = campSmell(s) > C.SMELL_FEVER;
+  const over = campSmell(s) > C.SMELL_FEVER && !inGrace(s);
   if (over && s.campSmellSince < 0) {
     s.campSmellSince = s.t;
     say(s, vary(LINES.smellCamp, s.t));
@@ -316,7 +316,7 @@ function wolves(s: State): void {
   }
   const alive = s.people.filter((p) => p.alive);
   if (!alive.length) return;
-  const rot = surfaceRot(s);
+  const rot = inGrace(s) ? [] : surfaceRot(s);
   if (s.t % 4 === 0 && rot.length && s.eyes.length < C.EYES_MAX) {
     const target = rot.find((c) => !s.eyes.some((e) => e.target === c));
     if (target !== undefined) {
@@ -632,6 +632,13 @@ export function act(s: State, a: Action): boolean {
       const h = hearth(s);
       if (s.eyes.some((e) => Math.abs(e.col - a.col) <= 1)) addEntry(s, 'eyes');
       else if (Math.abs(a.col - H) <= 1 && !h.lit && h.seen) relight(s);
+      else if (a.col === H && h.lit && s.supply.bark > 0) {
+        // a bark on the fire: it flares and lasts longer
+        s.supply.bark--;
+        s.met.bark = true;
+        h.fuelAt += C.HEARTH_BURN_EVERY;
+        s.fx.push({ t: s.t, k: 'flare', col: H });
+      }
       else if (s.smell[a.col] > C.SMELL_SHOW) addEntry(s, 'stink');
       break;
     }

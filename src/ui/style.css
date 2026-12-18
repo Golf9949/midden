@@ -406,10 +406,24 @@ body.holding .target {
   color: transparent;
 }
 #mem .person {
-  color: #85776a;
+  color: #6c6154;
 }
 #mem .person.alt {
-  color: #6f6456;
+  color: #5c5247;
+}
+#mem .entry {
+  color: #d9c5a8;
+}
+/* each thing known sits on its own faint ground, so neighbours read apart */
+#mem .entry,
+#mem .verb,
+#mem .rite,
+#mem .pin {
+  background: rgba(185, 166, 142, 0.09);
+}
+#mem .entry.marks {
+  color: #b2a491;
+  font-style: italic;
 }
 #mem .entry {
   color: #cdb99d;

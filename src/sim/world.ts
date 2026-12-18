@@ -107,7 +107,7 @@ export function genWorld(s: State): void {
   const letters = OLD_NAMES[int(s, OLD_NAMES.length)].replace(/ /g, '') + OLD_NAMES[int(s, OLD_NAMES.length)].replace(/ /g, '');
   let li = int(s, letters.length);
   for (let c = 0; c < RIVER_COL; c++) {
-    if (!chance(s, C.GEN_MARK_COLS)) continue;
+    if (Math.abs(c - C.HEARTH_COL) > 3 && !chance(s, C.GEN_MARK_COLS)) continue;
     const run = 1 + int(s, 3);
     const top = int(s, 2);
     for (let k = 0; k < run; k++) {

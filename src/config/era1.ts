@@ -114,7 +114,7 @@ export const C = {
   CAMP_SPREAD: 2,
 
   // supplies at start
-  START_FOOD: 6,
+  START_FOOD: 12,
   START_BARK: 6,
   START_FLINT: 2,
   MEAL_FOOD: 2,
@@ -124,6 +124,9 @@ export const C = {
   CARRIED_FIRE_LEN: 240,
   CARRIED_FIRE_BARK: 1,
   RITE_LABOUR: 20,
+
+  // the first minutes teach the core: no deaths, no forgetting at nightfall, no rites, no teaching yet
+  GRACE: 960, // eight minutes, or until the first working verb
 
   // danger
   FEVER_ONSET: 60, // smell over the line at camp for 30 s

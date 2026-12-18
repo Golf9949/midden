@@ -25,9 +25,16 @@ export function visible(it: Item): string {
 export function cost(it: Item): number {
   return glyphs(visible(it)).length + 1 + (it.pinned && it.kind !== 'person' ? 1 : 0);
 }
+/** The first minutes: until the first working verb, or eight minutes into the band's life. */
+export function inGrace(s: State): boolean {
+  if (s.t - s.bandStart >= C.GRACE) return false;
+  return !s.items.some((it) => it.kind === 'verb' && it.truth && ['glue', 'carry', 'sow'].includes(it.verb ?? ''));
+}
+
+/** Memory the living band can hold: everyone alive carries some, whether or not they have acted yet. */
 export function capacity(s: State): number {
   let n = 0;
-  for (const p of s.people) if (p.alive && p.appeared) n += s.hungry ? C.CAP_HUNGRY : C.CAP_PER_PERSON;
+  for (const p of s.people) if (p.alive) n += s.hungry ? C.CAP_HUNGRY : C.CAP_PER_PERSON;
   return n;
 }
 export function used(s: State): number {
@@ -233,6 +240,7 @@ export function loseLetter(s: State, it: Item): void {
 }
 
 export function nightfallFade(s: State, dayStart: number): void {
+  if (inGrace(s)) return;
   for (const it of [...s.items]) {
     const fades = (it.kind === 'entry' && !it.pinned) || (it.kind === 'verb' && it.holder < 0 && !it.pinned);
     if (fades && it.used < dayStart) loseLetter(s, it);

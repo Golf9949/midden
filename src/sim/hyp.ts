@@ -2,7 +2,7 @@ import { C, type QtyKey } from '../config/era1.ts';
 import { HABIT, LINES, NOUN, PLACE, RITE_ACT, VERB_ACT, VERB_NAME, vary } from '../text/era1.ts';
 import { hooks } from './hooks.ts';
 import {
-  addEntry, appear, assign, describe, freePerson, freeSlotPerson, log, newItem, qtyValue, say, sink, strength, visible,
+  addEntry, appear, assign, describe, freePerson, freeSlotPerson, inGrace, log, newItem, qtyValue, say, sink, strength, visible,
 } from './mind.ts';
 import { chance } from './rng.ts';
 import { M, type Hyp, type Item, type Ref, type State } from './types.ts';
@@ -394,6 +394,7 @@ export function placeFire(s: State, it: Item | undefined, col: number): void {
 // ---------- rites
 
 export function habit(s: State, kind: 'dusk' | 'dawn', key: string, col: number): void {
+  if (inGrace(s)) return;
   const list = s.habits[kind];
   list.push(key);
   if (list.length > C.HABIT_REPEAT) list.shift();
