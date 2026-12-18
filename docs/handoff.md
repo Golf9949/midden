@@ -1,5 +1,7 @@
 # Handoff: Midden, from the first build to a curiosity-first slice
 
+> **Paused (2026-12-18).** The owner judged the `/proto/` fake generic: clear, but a reskin of the genre, with nothing novel. Lesson: the clarity fixes switched off exactly the systems that made the idea novel (memory held by mortal people, mutation when teaching, beliefs that may be false). If this resumes, the owner names the core moment, and prototypes make *that* legible in the first ten seconds. Suggested test: three tiny toys of the core mechanic; stop if none excites. Live builds stay up: the slice at `/`, the fake at `/proto/`.
+
 > **Update, after the fifth playtest:** the curiosity slice (§3, built) still read as incomprehensible and too complex. The owner compared it unfavourably with Candy Box and Magic Research. Decisions: drop the no-digits rule and the ASCII glyphs; use simple drawn assets; keep discovery by experiment but rethink it for clarity. Numbers going up, unlocks and reveals must work together. New process: every opening is first built as a throwaway scripted fake (`proto/`, live at `/proto/`) and played by the owner before any engine work. The ladder is in `docs/opening-ladder.md`. The engine slice below stays in place until a fake is approved.
 
 Read this first. Then `docs/decisions.md` for why the simulation works the way it does, and `README.md` for commands. The original design brief is not in the repo. The owner has it, and this document says where the plan now departs from it.
