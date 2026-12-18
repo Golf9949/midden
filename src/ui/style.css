@@ -57,7 +57,10 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 body {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  position: fixed;
+  inset: 0;
   display: flex;
   justify-content: center;
 }
@@ -258,10 +261,11 @@ body.dusk #sky {
 
 /* speech */
 #say {
-  min-height: 34px;
+  height: 34px;
+  overflow: hidden;
   padding: 6px 10px;
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--ink);
   opacity: 0;
   transition: opacity 1s;
@@ -277,7 +281,9 @@ body.dusk #sky {
 /* quantities */
 #supply {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 0 4px;
   padding: 0 6px;
   min-height: 44px;
@@ -287,11 +293,12 @@ body.dusk #sky {
 #supply .q {
   min-height: 44px;
   min-width: 44px;
-  padding: 0 6px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 5px;
+  font-size: 12px;
+  flex: none;
   white-space: nowrap;
 }
 #supply .n {
@@ -311,7 +318,7 @@ body.dusk #sky {
   position: relative;
 }
 #mem .c {
-  font-size: 14px;
+  font-size: calc(var(--mh) * 0.8);
   height: var(--mh);
   color: var(--ink);
 }

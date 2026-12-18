@@ -24,6 +24,20 @@ let s: State = load() ?? createGame(seedParam ? Number(seedParam.slice(5)) >>> 0
 if (dev.has('deep')) deepFlag(s);
 const rows = dev.has('deep') ? C.DEPTH : C.ROWS_VISIBLE;
 const view = buildView(rows);
+
+// fit everything on one screen: the ground and the panel share what the fixed bands leave
+function fit(): void {
+  const h = window.visualViewport?.height ?? innerHeight;
+  const fixed = 44 + 44 + 34 + 44 + 58 + 14; // sky, air, speech, quantities, actions, borders and padding
+  const left = Math.max(200, h - fixed);
+  const mh = Math.max(12, Math.min(17, Math.floor((left * 0.42) / C.PANEL_ROWS)));
+  const rh = Math.max(14, Math.min(28, Math.floor((left - mh * C.PANEL_ROWS) / rows)));
+  document.documentElement.style.setProperty('--rh', `${rh}px`);
+  document.documentElement.style.setProperty('--mh', `${mh}px`);
+}
+fit();
+addEventListener('resize', fit);
+window.visualViewport?.addEventListener('resize', fit);
 try {
   navigator.storage?.persist?.();
 } catch {
@@ -558,4 +572,4 @@ if (s.ended >= 0) {
 }
 
 // keep a handle for the dev console only
-if (dev.size) (window as unknown as { midden: unknown }).midden = { get s() { return s; }, act: (a: Action) => { act(s, a); draw(); }, glyphOf, isNight };
+if (dev.size) (window as unknown as { midden: unknown }).midden = { get s() { return s; }, get cells() { return cells; }, act: (a: Action) => { act(s, a); draw(); }, glyphOf, isNight };
