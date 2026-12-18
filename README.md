@@ -17,6 +17,10 @@ node tests/ui-check.cjs http://localhost:4173/   # UI rules in a phone browser (
 
 Developer URL flags (comma separated in `?dev=`): `reset` wipes the save, `seed=N`, `fast`, `overlay`, `nodir` (director off).
 
+## The opening prototype
+
+`proto/` is a throwaway, scripted fake of the first five minutes (no simulation), deployed at `/proto/`. Flags: `?reset` wipes its save, `?fast` runs time four times faster. See `docs/opening-ladder.md`.
+
 ## Layout
 
 - `src/sim/` deterministic simulation, no DOM
