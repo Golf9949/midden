@@ -2,34 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#120f0d" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Midden</title>
+    <meta name="claude:search" content="Midden, a small strategy game for phone or desktop. You drag one person around a valley for one short life, and their descendants repeat exactly what you did, mistakes included, while the river moves and wolves settle on the paths. Illustrated top-down map in ochre, plum and teal, ending with an archaeologist's report. Also: automation game, time loop game, village survival." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#2a1a33" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" />
-    <title>midden</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
   </head>
   <body>
-    <main id="app">
-      <div id="goal" aria-live="polite"></div>
-      <div id="sky" class="line"></div>
-      <div id="air" class="line"></div>
-      <div id="lab-ground" class="label band"></div>
-      <div id="ground"></div>
-      <div id="say" aria-live="polite"></div>
-      <div id="supply"></div>
-      <div id="lab-know" class="label band"></div>
-      <div id="know"></div>
-      <div id="mem"></div>
-      <div id="acts"></div>
-    </main>
-    <div id="loupe" hidden></div>
-    <div id="card" hidden></div>
-    <div id="dev" hidden></div>
-    <script type="module" src="/src/ui/main.ts"></script>
+    <canvas id="stage" aria-label="The valley"></canvas>
+    <header id="hud">
+      <div id="pit"><b id="food">0</b><span id="meal"></span></div>
+      <div id="gen"><span id="genText"></span><div id="years"></div></div>
+      <button id="sound" aria-label="Sound on or off"></button>
+    </header>
+    <h1 id="title">Midden</h1>
+    <p id="say" aria-live="polite"></p>
+    <button id="teach" hidden>Teach this</button>
+    <section id="sheet" hidden></section>
+    <article id="report" hidden></article>
+    <script type="module" src="/src/tradition/main.ts"></script>
   </body>
 </html>

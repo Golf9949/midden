@@ -1,35 +1,31 @@
 # midden
 
-A browser game about how humanity remembers. Played on a phone, in portrait.
+A browser game about how traditions outlive their reasons. Phone first, portrait, one finger; also works with a mouse or arrow keys. A run takes about ten minutes.
 
-This repository holds the first slice (Era I). Open the deployed page and tap the ground.
+You live one short life. Your child repeats exactly what you did, and so does every generation after. Then the river moves.
 
 ## Develop
 
 ```
 npm install
-npm run dev          # local server
-npm test             # rules, determinism, the slice can end
-npm run build        # static site in dist/
-node src/bot/run.ts 1000 [strategy]   # headless bots and pacing metrics
-node tests/ui-check.cjs http://localhost:4173/   # UI rules in a phone browser (after npm run build && npx vite preview)
+npm run dev            # local server
+npm test               # rules, determinism, difficulty ordering
+npm run build          # static site in dist/
+npm run bot -- 40      # headless players and balance numbers (TUNE='{"EAT":4}' tries other tuning)
+node tests/play-check.cjs http://localhost:4173/ .reports 390x844   # plays the built game and takes screenshots
 ```
 
-Developer URL flags (comma separated in `?dev=`): `reset` wipes the save, `seed=N`, `fast`, `overlay`, `nodir` (director off).
-
-## The opening prototype
-
-`proto/` is a throwaway, scripted fake of the first five minutes (no simulation), deployed at `/proto/`. Flags: `?reset` wipes its save, `?fast` runs time four times faster. See `docs/opening-ladder.md`.
+URL flags: `?reset` wipes the save, `?seed=N`, `?fast=4` speeds time up, `?dev` exposes `window.midden`.
 
 ## Layout
 
-- `src/sim/` deterministic simulation, no DOM
-- `src/ui/` rendering and input
-- `src/text/` every player-facing line
-- `src/config/` every tunable number
-- `src/director/` pacing (wind and rain only); switchable off
-- `src/sealed/` do not read if you intend to play
-- `src/bot/` headless runner
-- `docs/` gate reports
+- `src/tradition/sim.ts` every rule, no DOM; state is one JSON object
+- `src/tradition/tuning.ts` every number
+- `src/tradition/text.ts`, `report.ts` the words, and the archaeologist
+- `src/tradition/draw.ts`, `sound.ts`, `main.ts` canvas, audio, input and screens
+- `src/tradition/bots.ts` headless players for balance
+- `docs/tradition.md` the design and why
 
-Fonts: DejaVu Sans Mono (Bitstream Vera licence) and Noto Sans Symbols 2 (OFL), subset and self-hosted.
+Earlier attempts are kept for reference: the first slice at `/old/` (`src/sim`, `src/ui`, ...) and the scripted opening at `/proto/`. Do not read `src/sealed/` if you intend to play the first slice.
+
+Fonts: Alegreya and Alegreya Sans (OFL); the old slice uses DejaVu Sans Mono and Noto Sans Symbols 2. All self-hosted.

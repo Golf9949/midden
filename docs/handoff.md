@@ -1,4 +1,8 @@
-# Handoff: Midden, from the first build to a curiosity-first slice
+# Handoff
+
+> **Superseded.** The game was rebuilt around one mechanic the owner chose, "tradition". Read `docs/tradition.md`. Everything below describes the old slice (now at `/old/`) and is history, except the rule about `src/sealed/`, which still holds.
+
+# Midden, from the first build to a curiosity-first slice
 
 > **Paused (2026-12-18).** The owner judged the `/proto/` fake generic: clear, but a reskin of the genre, with nothing novel. Lesson: the clarity fixes switched off exactly the systems that made the idea novel (memory held by mortal people, mutation when teaching, beliefs that may be false). If this resumes, the owner names the core moment, and prototypes make *that* legible in the first ten seconds. Suggested test: three tiny toys of the core mechanic; stop if none excites. Live builds stay up: the slice at `/`, the fake at `/proto/`.
 
