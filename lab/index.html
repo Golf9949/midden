@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two prototypes</title>
+<meta name="claude:search" content="Two small puzzle prototypes to compare. In The Warden you step across a 7 by 7 island while a jailer drops three reusable stones on your shortest way out. In Margin you drag the width of a paragraph so that words touching a star burn away, leaving a hidden sentence. Bare playable test page with a tab for each game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#14242b;--bg:#cfe3e4;--line:#d4213d;--soft:#4d646b}
+body.margin{--bg:#fff;--ink:#17151a;--soft:#6a6570}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:500 17px/1.35 'Familjen Grotesk',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body>*{width:100%;max-width:460px;padding-inline:16px}
+button{font:inherit;font-weight:700;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--line);outline-offset:1px}
+nav{display:flex;gap:18px;padding-top:6px}nav button{font-size:21px;padding:0;color:var(--soft);border-bottom:3px solid transparent}
+nav [aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+#levels{display:flex;gap:4px;padding-top:4px}#levels button{width:44px;border-radius:50%;color:var(--soft)}
+#levels .on{background:var(--ink);color:var(--bg)}#levels .done:not(.on){color:var(--ink);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+#say{margin:6px 0 8px;min-height:46px}
+#play{flex:1;position:relative;min-height:0;touch-action:none}
+#board{display:block;margin:auto;touch-action:none;outline-offset:4px}
+#page{position:absolute;inset:0 16px;touch-action:none;font-family:'Courier Prime','Courier New',monospace;cursor:ew-resize}
+#page span{position:absolute;white-space:pre;transition:left .13s,top .13s,opacity .3s,color .1s;line-height:1.35}
+#page .gold{font-weight:700;background:#ffe27a}
+#page .hot{color:#fff;background:var(--line)}
+#page .cold{color:#1b62b5;text-decoration:underline;text-decoration-thickness:2px}
+#page .stuck{color:#a9a3ae;text-decoration:line-through}
+#page .gone{opacity:0;color:var(--line);transform:translateY(-14px);transition:opacity .45s,transform .45s}
+#star{width:1ch;height:1.35em}#star svg{position:absolute;left:50%;top:46%;width:1.1em;transform:translate(-50%,-50%)}
+#edge{position:absolute;top:-4px;bottom:0;width:0;border-left:3px solid var(--ink)}
+#edge::after{content:'';position:absolute;left:-13px;top:42%;width:23px;height:54px;border-radius:12px;background:var(--ink)}
+#ghost{position:absolute;right:0;bottom:0;font-size:13px;line-height:1.25;color:var(--soft);white-space:pre;pointer-events:none;background:#fff;padding:4px 0 0 8px}
+#ghost b{color:var(--ink)}
+#foot{display:flex;align-items:center;gap:8px;padding-block:8px max(12px,env(safe-area-inset-bottom))}
+#foot button{background:#ffffff80;border-radius:10px;padding:0 16px;min-height:48px}.margin #foot button{background:#efedf1}
+#foot #next{background:var(--ink);color:var(--bg);margin-left:auto}
+#count{flex:1;text-align:right;font-size:16px}#undo.nudge{background:var(--line)!important;color:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav role="tablist"><button role="tab" id="tabW">The Warden</button><button role="tab" id="tabM">Margin</button></nav>
+<div id="levels"></div>
+<p id="say" aria-live="polite"></p>
+<div id="play"><canvas id="board" tabindex="0" aria-label="The island"></canvas><div id="page" tabindex="0" role="slider" aria-label="Paragraph width"></div></div>
+<div id="foot"><button id="undo">Rewind</button><button id="again">Restart</button><span id="count"></span><button id="next" hidden>Next</button></div>
+<script src="rules.js"></script>
+<script src="levels.js"></script>
+<script>
+{
+const $ = (i) => document.getElementById(i), cv = $('board'), g = cv.getContext('2d'), page = $('page');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEY = 'two-prototypes-1';
+let log = {}; try { log = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(log)); } catch {} };
+let game = 'W', at = { W: 0, M: 0 };
+const rec = () => (log[game + (at[game] + 1)] ||= { rewinds: 0, restarts: 0, secs: 0 });
+const say = (t) => { if ($('say').textContent !== t) $('say').textContent = t; };
+let t0 = Date.now();
+
+function tabs() {
+  document.body.className = game === 'M' ? 'margin' : '';
+  $('tabW').setAttribute('aria-selected', game === 'W'); $('tabM').setAttribute('aria-selected', game === 'M');
+  cv.hidden = game !== 'W'; page.hidden = game !== 'M';
+  const n = game === 'W' ? WARDEN.length : MARGIN.length;
+  $('levels').replaceChildren(...Array.from({ length: n }, (_, i) => { const b = document.createElement('button'); b.textContent = i + 1; b.setAttribute('aria-label', 'Level ' + (i + 1)); b.className = (i === at[game] ? 'on ' : '') + (log[game + (i + 1)]?.best ? 'done' : ''); b.onclick = () => { at[game] = i; open(); }; return b; }));
+}
+function open() { t0 = Date.now(); tabs(); $('next').hidden = true; game === 'W' ? startW() : startM(); }
+$('tabW').onclick = () => { game = 'W'; open(); }; $('tabM').onclick = () => { game = 'M'; open(); };
+$('undo').onclick = () => (game === 'W' ? undoW() : undoM());
+$('again').onclick = () => { rec().restarts++; keep(); open(); };
+$('next').onclick = () => { const n = game === 'W' ? WARDEN.length : MARGIN.length; if (at[game] + 1 < n) at[game]++; else game = game === 'W' ? 'M' : 'W'; open(); };
+function won(n, par) {
+  const r = rec(); r.best = Math.min(r.best || 999, n); r.secs += Math.round((Date.now() - t0) / 1000); r.par = par; keep(); tabs();
+  const last = at[game] + 1 === (game === 'W' ? WARDEN.length : MARGIN.length);
+  $('next').textContent = last ? (game === 'W' ? 'Try Margin' : 'Try The Warden') : 'Next'; $('next').hidden = false; $('count').textContent = '';
+}
+
+// ---- The Warden
+let L, X, hist, aim = null, anim = null, busy = false, size = 0, wonW = false, shake = 0;
+const cur = () => hist[hist.length - 1];
+function startW() {
+  L = readMap(WARDEN[at.W].map); X = null; hist = [{ p: L.p, q: [] }]; aim = null; anim = null; busy = false; wonW = false; const l = L;
+  setTimeout(() => { if (l === L) { X = explore(l); statusW(); paint(); } }, 30);
+  statusW(); fit(); paint();
+}
+const dead = () => X && !wonW && !X.alive(cur());
+function statusW(note) {
+  if (wonW) return;
+  $('count').textContent = `${hist.length - 1} steps${X ? `, best ${X.par}` : ''}`;
+  $('undo').classList.toggle('nudge', !!dead());
+  say(note || (dead() ? 'Sealed in. There is no way out from here. Rewind.' : WARDEN[at.W].say));
+}
+function undoW() { if (busy || hist.length < 2 || wonW) return; hist.pop(); rec().rewinds++; keep(); aim = null; statusW(); paint(); }
+function go(d, free) {
+  if ((busy && !free) || wonW) return;
+  const s = cur(), t = step(L, s, d); aim = null;
+  if (!t) { shake = performance.now(); return tick(); }
+  if (t.sunk) { shake = performance.now(); statusW('Not there: his next move would lift that stone from under you.'); return tick(); }
+  hist.push(t); anim = { from: s, to: t, t: performance.now() }; busy = true; tick();
+  setTimeout(() => {
+    anim = null; busy = false;
+    if (t.w) { wonW = true; say(hist.length - 1 <= X?.par ? `Out in ${hist.length - 1}. Nobody can do it faster.` : `Out in ${hist.length - 1}. It can be done in ${X?.par}.`); won(hist.length - 1, X?.par); return paint(); }
+    statusW(); const b = bolt(L, t);
+    if (b && hist.length > 3) { busy = true; say('He can’t stop you now.'); setTimeout(() => { busy = false; if (cur() === t) go(b[0]); }, 60); } else paint();
+  }, still ? 60 : 210);
+}
+function tick() { paint(); if (anim || performance.now() - shake < 260) requestAnimationFrame(tick); }
+function fit() {
+  const r = $('play').getBoundingClientRect(); size = Math.floor(Math.min(r.width - 32, r.height - 4) / 7) * 7; const k = Math.min(3, devicePixelRatio || 1);
+  cv.style.width = cv.style.height = size + 'px'; cv.width = cv.height = size * k; g.setTransform(k, 0, 0, k, 0, 0);
+}
+const xy = (c, u) => [((c % 7) + 0.5) * u, (Math.floor(c / 7) + 0.5) * u];
+const box = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+function stone(c, u, age, a = 1, lift = 0, mark = '') {
+  const [x, y0] = xy(c, u), y = y0 - lift * u, wet = L.b[c] === 2; g.save(); g.globalAlpha = a;
+  if (wet) { box(x - u * 0.44, y - u * 0.4, u * 0.88, u * 0.86, 9, '#6f7c84'); box(x - u * 0.44, y - u * 0.44, u * 0.88, u * 0.82, 9, '#c9d2d4'); }
+  else { box(x - u * 0.42, y - u * 0.34, u * 0.84, u * 0.8, 9, '#39454d'); box(x - u * 0.42, y - u * 0.46, u * 0.84, u * 0.74, 9, '#7d8b94'); }
+  // Dots: how many more drops this stone stays.
+  for (let i = 0; i < age; i++) { g.fillStyle = age === 1 ? '#d4213d' : wet ? '#39454d' : '#fff'; g.beginPath(); g.arc(x + (i - (age - 1) / 2) * u * 0.2, y - u * 0.1, u * 0.065, 0, 7); g.fill(); }
+  if (mark) { g.strokeStyle = '#d4213d'; g.lineWidth = 3; g.setLineDash([5, 4]); g.beginPath(); g.roundRect(x - u * 0.46, y - u * 0.48, u * 0.92, u * 0.94, 9); g.stroke(); }
+  g.restore();
+}
+function person(x, y, u, a = 1) {
+  g.save(); g.globalAlpha = a; g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x, y + u * 0.27, u * 0.24, u * 0.08, 0, 0, 7); g.fill();
+  g.fillStyle = '#f28c1b'; g.beginPath(); g.moveTo(x - u * 0.23, y + u * 0.27); g.quadraticCurveTo(x - u * 0.2, y - u * 0.16, x, y - u * 0.16); g.quadraticCurveTo(x + u * 0.2, y - u * 0.16, x + u * 0.23, y + u * 0.27); g.fill();
+  g.fillStyle = '#14242b'; g.beginPath(); g.arc(x, y - u * 0.2, u * 0.15, 0, 7); g.fill(); g.restore();
+}
+function door(c, u, col) { const [x, y] = xy(c, u); box(x - u * 0.3, y - u * 0.4, u * 0.6, u * 0.8, [u * 0.3, u * 0.3, 3, 3], '#14242b'); box(x - u * 0.22, y - u * 0.31, u * 0.44, u * 0.71, [u * 0.22, u * 0.22, 0, 0], col); g.fillStyle = '#14242b'; g.beginPath(); g.arc(x + u * 0.11, y + u * 0.08, u * 0.045, 0, 7); g.fill(); }
+function route(p, l, u, a) {
+  if (!l || !l.length) return; const pts = [p, ...l].map((c) => xy(c, u));
+  g.save(); g.globalAlpha = a; g.strokeStyle = '#d4213d'; g.lineWidth = 3.5; g.lineCap = g.lineJoin = 'round'; g.setLineDash([1, 8]); g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore();
+}
+function paint() {
+  if (!L || game !== 'W') return; const u = size / 7, s = anim ? anim.from : cur(), f = anim ? Math.min(1, (performance.now() - anim.t) / 190) : 0, e = f * (2 - f);
+  g.clearRect(0, 0, size, size);
+  for (let c = 0; c < 49; c++) {
+    const x = (c % 7) * u, y = Math.floor(c / 7) * u;
+    g.fillStyle = L.b[c] === 2 ? '#2f8fa8' : (c % 7 + Math.floor(c / 7)) % 2 ? '#f0dfa9' : '#ecd796'; g.fillRect(x, y, u + 0.5, u + 0.5);
+    if (L.b[c] === 2) { g.strokeStyle = '#8fd0dc'; g.lineWidth = 2; g.beginPath(); for (const [a, b] of [[0.2, 0.35], [0.5, 0.68]]) { g.moveTo(x + a * u, y + b * u); g.quadraticCurveTo(x + (a + 0.08) * u, y + (b - 0.07) * u, x + (a + 0.16) * u, y + b * u); g.quadraticCurveTo(x + (a + 0.24) * u, y + (b + 0.07) * u, x + (a + 0.32) * u, y + b * u); } g.stroke(); }
+    if (L.b[c] === 1) { box(x + u * 0.05, y + u * 0.1, u * 0.9, u * 0.86, 11, '#2f5a3c'); box(x + u * 0.05, y + u * 0.03, u * 0.9, u * 0.8, 11, '#4c8453'); }
+  }
+  const t = !anim && aim != null ? step(L, s, aim) : null, look = t && !t.sunk ? t : null;
+  if (L.t !== L.e) door(L.t, u, '#8d3b4a'); door(L.e, u, '#35b56a');
+  const n = s.q.length;
+  s.q.forEach((c, i) => {
+    const age = STONES - (n - 1 - i); if (anim && anim.to.up === c) return stone(c, u, age, 1 - e, e * 0.9);
+    stone(c, u, age, look && look.up === c ? 0.35 : 1, 0, look && look.up === c ? 'x' : '');
+  });
+  if (anim && anim.to.drop !== undefined) stone(anim.to.drop, u, 3, e, 1.2 * (1 - e));
+  if (look) { route(look.p, look.line, u, 0.95); if (look.drop !== undefined) stone(look.drop, u, 3, 0.7, 0, 'x'); }
+  else if (!anim && !wonW) { const l = way(ground(L, s.q), s.p, L.t); route(s.p, l, u, aim == null ? 0.95 : 0.4); }
+  let [x, y] = xy(s.p, u); if (anim) { const [a, b] = xy(anim.to.p, u); x += (a - x) * e; y += (b - y) * e; }
+  const k = performance.now() - shake; if (k < 250) x += Math.sin(k / 18) * 4;
+  person(x, y, u, look ? 0.4 : 1); if (look) person(...xy(look.p, u), u);
+}
+const dirAt = (ev) => { const r = cv.getBoundingClientRect(), [x, y] = xy(cur().p, size / 7), dx = ev.clientX - r.left - x, dy = ev.clientY - r.top - y; return Math.max(Math.abs(dx), Math.abs(dy)) < size / 14 ? null : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0; };
+let down = false;
+cv.onpointerdown = (e) => { down = true; try { cv.setPointerCapture(e.pointerId); } catch {} if (!busy) { aim = dirAt(e); paint(); } };
+cv.onpointermove = (e) => { if (busy || (!down && e.pointerType !== 'mouse')) return; const d = dirAt(e); if (d !== aim) { aim = d; paint(); } };
+cv.onpointerup = () => { down = false; if (aim != null && !busy) go(aim); };
+cv.onpointercancel = cv.onpointerleave = () => { down = false; if (aim != null) { aim = null; paint(); } };
+
+// ---- Margin
+let B, marks, W, spans, starEl, edge, ghost, info, ch = 13, lh = 30, dragM = null, wonM = false, lockM = false;
+const mask = () => marks[marks.length - 1];
+function startM() {
+  B = readText(MARGIN[at.M]); marks = [0]; W = B.max; wonM = false; lockM = false; dragM = null; info = outlook(B, 0); B.par = info.par;
+  page.replaceChildren(); const mk = (c, t) => { const e = document.createElement('span'); e.className = c; e.textContent = t; page.append(e); return e; };
+  edge = document.createElement('div'); edge.id = 'edge'; page.append(edge); ghost = document.createElement('div'); ghost.id = 'ghost'; page.append(ghost);
+  spans = B.words.map((w, i) => mk(B.gold.includes(i) ? 'gold' : '', w));
+  starEl = mk('', ''); starEl.id = 'star'; starEl.innerHTML = '<svg viewBox="-10 -10 20 20"><path fill="#d4213d" d="M0-10 2.600-3.600 9.500-3.100 4.200 1.400 5.900 8.100 0 4.500-5.900 8.100-4.200 1.400-9.500-3.100-2.600-3.600Z"/></svg>';
+  fitM(); layM();
+}
+function fitM() {
+  const w = page.clientWidth || 340; let f = 24; const m = document.createElement('canvas').getContext('2d'); m.font = "100px 'Courier Prime','Courier New',monospace";
+  const r = m.measureText('m').width / 100; f = Math.min(24, (w - 16) / (B.max * r)); ch = f * r; lh = f * 1.36; page.style.fontSize = f + 'px';
+}
+function layM() {
+  const o = wrap(wonM ? { ...B, star: -1 } : B, mask(), W), hot = wonM ? 0 : touching(B, mask(), W), cold = !!(hot & goldOf(B));
+  for (const [i, r, s] of o) { const e = i < 0 ? starEl : spans[i]; e.style.left = s * ch + 'px'; e.style.top = r * lh + 'px'; }
+  spans.forEach((e, i) => { const b = 1 << i, gd = B.gold.includes(i); e.className = mask() & b ? 'gone' : [gd ? 'gold' : '', hot & b ? (cold ? 'cold' : 'hot') : '', info.stuck & b ? 'stuck' : ''].join(' '); });
+  edge.style.left = W * ch + 4 + 'px'; edge.hidden = wonM; starEl.hidden = wonM;
+  page.setAttribute('aria-valuenow', W); page.setAttribute('aria-valuemin', B.min); page.setAttribute('aria-valuemax', B.max);
+  ghost.hidden = !(dragM?.moved && hot && !cold);
+  if (!ghost.hidden) { const rows = []; for (const [i, r, s] of wrap(B, mask() | hot, W)) { rows[r] = (rows[r] || '').padEnd(s) + (i < 0 ? '*' : B.words[i]); } ghost.textContent = 'after this:\n' + rows.join('\n'); }
+  statusM(hot, cold);
+}
+function statusM(hot, cold) {
+  if (wonM) return; const n = marks.length - 1, over = !burns(B, mask()).length;
+  $('count').textContent = `${n} ${n === 1 ? 'burn' : 'burns'}, best ${B.par}`; $('undo').classList.toggle('nudge', !!info.stuck || over);
+  say(over ? 'Nothing left will burn. Rewind.' : info.stuck ? 'The crossed-out words can never be reached now. Rewind.' : dragM?.moved && cold ? 'A marked word is touching the star, so nothing will burn here.' : MARGIN[at.M].say);
+}
+function burnM() {
+  if (lockM || wonM) return; const hot = touching(B, mask(), W); if (!hot || hot & goldOf(B)) return layM();
+  marks.push(mask() | hot); info = outlook(B, mask());
+  if (mask() === ((1 << B.words.length) - 1 & ~goldOf(B))) { wonM = true; W = B.max; layM(); const n = marks.length - 1; say(n <= B.par ? `Burned down in ${n}. Nobody can do it faster.` : `Burned down in ${n}. It can be done in ${B.par}.`); won(n, B.par); } else layM();
+}
+function undoM() { if (marks.length < 2 || wonM) return; marks.pop(); info = outlook(B, mask()); rec().rewinds++; keep(); layM(); }
+const setW = (w) => { w = Math.max(B.min, Math.min(B.max, w)); if (w !== W) { W = w; return true; } };
+page.onpointerdown = (e) => { if (wonM) return; try { page.setPointerCapture(e.pointerId); } catch {} dragM = { x: e.clientX, w: W, moved: false }; };
+page.onpointermove = (e) => { if (!dragM) return; const c = setW(dragM.w + Math.round((e.clientX - dragM.x) / ch)); if (Math.abs(e.clientX - dragM.x) > 7 && !dragM.moved) { dragM.moved = true; layM(); } else if (c) layM(); };
+page.onpointerup = () => { const d = dragM; dragM = null; if (d?.moved) burnM(); };
+page.onpointercancel = () => { dragM = null; layM(); };
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'z' || e.key === 'Backspace') { e.preventDefault(); return $('undo').click(); }
+  if (game === 'W') { const d = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key]; if (d !== undefined) { e.preventDefault(); go(d); } }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); if (setW(W + (e.key === 'ArrowLeft' ? -1 : 1))) layM(); }
+  else if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName !== 'BUTTON') { e.preventDefault(); burnM(); }
+});
+addEventListener('resize', () => { if (game === 'W') { fit(); paint(); } else { fitM(); layM(); } });
+document.fonts?.ready.then(() => { if (game === 'M') { fitM(); layM(); } });
+open();
+}
+</script>
+</body>
+</html>
