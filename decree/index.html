@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>By Definition</title>
+<meta name="claude:search" content="By Definition, a rough prototype of a roguelike strategy game. You rule a small village where laws can never be repealed, but each year you redraw on the map who counts as a thief, a saint, an heir or a guest. Twelve years, rising bills, an almanac of announced events, and new laws dealt in later villages. Yellow edict-poster look with small illustrated villagers.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1c1733;--sun:#ffcb2e;--paper:#fff;--w0:#d92338;--w1:#1f6fe0;--w2:#8a2fc0;--w3:#0b8a63;--slab:'Alfa Slab One',Rockwell,serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--sun);color:var(--ink);font:500 15px/1.3 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body>*{width:100%;max-width:480px}
+button{font:inherit;font-weight:800;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+header{display:flex;align-items:end;gap:12px;padding:8px 14px 4px}
+#gold{font:400 38px/1 var(--slab);font-variant-numeric:tabular-nums}#due{line-height:1.2;flex:1}#due b{font-size:17px;font-weight:800}#year{text-align:right;line-height:1.2}
+#alm{display:flex;gap:3px;padding:2px 14px 6px}#alm button{flex:1;height:26px;padding:0;border-radius:5px;background:#e8ae00;font-size:13px;font-weight:700}#alm .ev{flex:none!important;padding:0 6px;white-space:nowrap}#alm .past{opacity:.4}#alm .now{background:var(--ink);color:#fff}#alm .ev{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}#alm .ev.now{background:var(--w0);color:#fff}
+#wrap{flex:1 1 0;min-height:200px;display:grid;place-items:center}#map{display:block;touch-action:none;border-radius:8px}
+#panel{padding:6px 14px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px}
+#words{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#words button{height:50px;border-radius:9px;color:#fff;font:400 16px/1 var(--slab);padding:0;background:var(--c);box-shadow:inset 0 0 0 3px var(--c)}#words [aria-pressed=true]{background:#fff;color:var(--c)}#words button:disabled{opacity:.4}
+.pips{display:flex;gap:3px;justify-content:center;margin-top:6px}.pips i{width:7px;height:7px;border-radius:50%;border:1.5px solid currentColor}.pips .on{background:currentColor}
+#text{background:#fff;border-radius:9px;padding:8px 11px;height:124px;overflow-y:auto}#text p{margin:0 0 4px}#text b{font-weight:800}#text .law{display:flex;gap:7px}#text .law.off{opacity:.45}#text .n{flex:none;font-weight:800;min-width:13px}
+.row{display:flex;gap:8px}.row button{min-height:50px;border-radius:10px;padding:0 14px;background:#e8ae00}.row .go{flex:1;background:var(--ink);color:#fff;font:400 18px/1 var(--slab)}.row button:disabled{opacity:.4}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:none;background:var(--ink);color:#fff;padding:16px max(16px,calc(50vw - 224px)) max(16px,env(safe-area-inset-bottom));max-height:88%;overflow-y:auto;border-radius:16px 16px 0 0}
+.sheet h2{font:400 25px/1.1 var(--slab);margin:0 0 5px}.sheet p{margin:0 0 10px}
+.offer{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border-radius:10px;padding:11px 13px;margin-bottom:8px;font-size:17px;font-weight:500;line-height:1.25;min-height:58px;border:4px solid #fff}.offer b{font:400 17px/1 var(--slab)}.offer[aria-pressed=true]{border-color:var(--sun);background:#fff6d3}
+.sheet .go{width:100%;min-height:52px;border-radius:10px;background:var(--sun);color:var(--ink);font:400 19px/1 var(--slab);margin-top:2px}.sheet .go:disabled{opacity:.4}
+.sheet ol{margin:0 0 12px;padding-left:22px}.sheet li{margin-bottom:5px}
+.sheet .alt{width:100%;min-height:46px;color:#fff;margin-top:4px}
+#end{top:0;border-radius:0;max-height:none}#end h2{font-size:36px;margin:14px 0 10px}
+@media(max-height:700px){#text{height:92px}#words button{height:44px}.row button{min-height:44px}#gold{font-size:32px}}
+</style>
+</head>
+<body>
+<header><div id="gold">0</div><div id="due"></div><div id="year"></div></header>
+<div id="alm" aria-label="Almanac"></div>
+<div id="wrap"><canvas id="map" aria-label="The village, seven by seven"></canvas></div>
+<div id="panel"><div id="words"></div><div id="text" aria-live="polite"></div><div class="row"><button id="undo">Undo</button><button id="all">All laws</button><button class="go" id="go">End the year</button></div></div>
+<div id="law" class="sheet" hidden></div>
+<div id="end" class="sheet" hidden></div>
+<script src="rules.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

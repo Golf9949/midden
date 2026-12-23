@@ -1,0 +1,9 @@
+// Rules checks. node decree/test.cjs
+const G = require('./rules.js'), a = require('assert'); const mk = (ppl, laws, x = {}) => ({ ...G.create(5, 1), ppl: ppl.map(([at, t, c], id) => ({ id, at, t, c })), laws, reg: [[], [], [], []], almanac: {}, gold: 0, offer: [], ...x });
+let S = mk([[0, 'smith', 9], [1, 'baker', 2]], [{ i: 0, w: 0 }]); let log = []; S.age[0] = 4; G.fire(S, G.redraw(S, 0, [0, 1]), log); a.deepEqual([S.gold, S.ppl[0].c, S.ppl[1].c], [11, 0, 0]); a.equal(log[0].k, 4); // four years stored, capped by the purse
+S = mk([[0, 'smith', 40]], [{ i: 0, w: 0 }]); S.age[0] = 5; S.met[0] = [0]; G.fire(S, G.redraw(S, 0, [0])); a.equal(S.gold, 3); // reached before: once
+S = mk([[0, 'smith', 8], [1, 'smith', 8]], [{ i: 2, w: 2 }]); G.fire(S, G.redraw(S, 2, [0, 1])); a.equal(S.gold, 12); // ties count as richest
+S = mk([[0, 'smith', 8]], [{ i: 0, w: 0 }], { almanac: { 1: 'holiday' } }); G.fire(S, G.redraw(S, 0, [0])); a.deepEqual([S.gold, S.ppl[0].c], [0, 8]); // holiday: they keep it
+S = mk([[0, 'smith', 8]], []); G.redraw(S, 0, [0, 1, 2]); G.redraw(S, 1, [1]); a.deepEqual(S.reg[0], [0, 2]); // one word per tile
+for (let s = 1; s <= 150; s++) { const run = 1 + (s % 4), S = G.create(s, run), T = G.create(s, run); a.deepEqual(S, T); const r = { seed: s }; while (!S.over) { const b = G.tryMoves(S, r, 4, 0.4), U = G.copy(S); if (b.law) { G.pass(S, b.law); G.pass(U, b.law); } const log = [], was = S.gold; G.endYear(S, b.m, log); G.endYear(U, b.m); a.deepEqual(S, U); a.equal(log.reduce((q, e) => q + e.gold, 0), S.hist.at(-1).came); a(S.ppl.every((p) => p.c >= 0 && Number.isInteger(p.c))); a.equal(new Set(S.reg.flat()).size, S.reg.flat().length); a(S.gold >= 0 && was >= 0); a(new Set(S.laws.map((l) => l.i)).size === S.laws.length); if (!S.over && S.year % 2 && S.year > 1) a.equal(S.offer.length, 3); } }
+console.log('rules ok');
