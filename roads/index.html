@@ -115,11 +115,15 @@ function ui() {
     const row = el('div', 'cards'); for (const k of S.offer) { const b = el('button'), c = el('canvas'); c.width = c.height = 108; token(c.getContext('2d'), 54, 52, 40, k, null, S); const P = PARTS[k] || { name: 'Longer legs', text: 'Your new lines can be 2 tiles longer' }; b.append(c, el('span', '', P.name), el('small', '', P.text)); b.setAttribute('aria-pressed', sel === k); b.onclick = () => { wake(); show = null; if (sel === 'ink' && k === 'ink') return put(0); sel = k; ui(); }; row.append(b); } panel.append(row);
   } else {
     panel.append(el('h2', '', S.draws > 1 ? 'Draw two lines' : 'Draw a line'), el('p', '', show != null ? about(show) : line.length > 1 ? `This runner brings ${fmt(ahead().v)}. Together: ${fmt(ahead().total)}.` : note || `Drag across up to ${S.ink} tiles. It will be walked every round from now on.`));
+    if (full()) { panel.querySelector('p').textContent = 'The field is full. There is no room for another line.'; const row = el('div', 'row'), b = el('button', 'go', 'Run without one'); b.onclick = skip; row.append(b); panel.append(row); return paint(); }
     const row = el('div', 'row'), a = el('button', '', 'Clear'), b = el('button', 'go', S.draws > 1 ? 'Keep this line' : 'Run'); a.disabled = b.disabled = line.length < 2; a.onclick = () => { line = []; ui(); }; b.onclick = commit; row.append(a, b); panel.append(row);
   }
   paint();
 }
 function put(c) { place(S, sel, c); beep(330, 0.08); sel = null; show = null; note = ''; mode = S.picks > 0 ? 'pick' : 'draw'; keep(); ui(); }
+/** No two open tiles touch: there is nowhere left to draw. */
+const full = () => ![...Array(N * N).keys()].some((c) => canStep(S, [], c) && around(c).some((d) => canStep(S, [], d)));
+function skip() { if (busy || !full()) return; wake(); S.draws = 0; line = []; note = ''; play(); }
 function commit() { if (line.length < 2 || busy) return; wake(); draw(S, line); line = []; aheadKey = ''; note = ''; if (S.draws > 0) { keep(); return ui(); } play(); }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -137,14 +141,14 @@ async function play() {
   shown = r.total; const was = S.round, res = settle(S), made = res.ok; note = made ? (res.twice ? 'Doubled the target: take an extra part.' : '') : `Missed: ${fmt(r.total)} of ${fmt(target(was))}. That was the one you’re allowed.`;
   beep(made ? 660 : 110, 0.12, 0.5); if (made) mem.best = Math.max(mem.best, was); busy = false; mode = 'pick'; if (!S.over) { shown = 0; } keep();
   if (S.over) return end(false, was, r.total);
-  if (res.found.length) return surface(res.found, () => (was === ROUNDS ? end(true, was) : ui()));
-  if (was === ROUNDS) return end(true, was); ui();
+  if (res.found.length) return surface(res.found, () => (was === ROUNDS ? end(true, was, r.total, made) : ui()));
+  if (was === ROUNDS) return end(true, was, r.total, made); ui();
 }
 function sheet(...a) { const o = $('over'); o.replaceChildren(...a); o.hidden = false; o.scrollTop = 0; }
 function surface(f, then) { const b = el('button', '', 'Go on'); b.onclick = () => { $('over').hidden = true; then(); }; f.forEach((x) => { if (!mem.seen.includes(x.find)) mem.seen.push(x.find); }); keep(); sheet(el('p', '', 'So many feet have passed here that the snow has worn through.'), ...f.flatMap((x) => [el('h1', '', FINDS[x.find].name), el('p', '', FINDS[x.find].text)]), b); beep(523, 0.1, 0.7); }
-function end(win, round, got) {
+function end(win, round, got, made = true) {
   const fresh = ORDER.slice(mem.known, mem.known + 2); mem.known = Math.min(ORDER.length, mem.known + 2); mem.runs++; const best = S.last.indexOf(Math.max(...S.last));
-  const a = [el('h1', '', win ? 'Twelve rounds. The field is yours.' : `Snowed in, round ${round}`), el('p', '', win ? 'The targets keep climbing if you want to see how far this goes.' : `You needed ${fmt(target(round))} and brought ${fmt(got)}.`)];
+  const a = [el('h1', '', win ? 'Twelve rounds. The field is yours.' : `Snowed in, round ${round}`), el('p', '', win ? `${made ? '' : `You missed the last target, with ${fmt(got)} of ${fmt(target(round))}, but you had a miss to spare. `}The targets keep climbing if you want to see how far this goes.` : `You needed ${fmt(target(round))} and brought ${fmt(got)}.`)];
   if (S.last[best] > 0) a.push(el('p', '', `Your best line was the one you drew in ${best === S.lines.length - 1 ? 'the last round' : `turn ${best + 1}`}. It brought ${fmt(S.last[best])}. In all, ${fmt(S.all)} came in from the snow.`));
   a.push(el('p', '', `Buried things you have found so far: ${mem.seen.length} of ${Object.keys(FINDS).length}.`)); if (fresh.length) a.push(el('h2', '', 'New parts for your next run'));
   for (const k of fresh) { const d = el('div', 'new'), c = el('canvas'); c.width = c.height = 132; token(c.getContext('2d'), 66, 62, 48, k, null, S); const t = el('div'); t.append(el('b', '', PARTS[k].name), el('div', '', PARTS[k].text)); d.append(c, t); a.push(d); }
